@@ -1,0 +1,14 @@
+[Unit]
+Description=Build and publish the latest learn-vello main commit
+Wants=network-online.target
+After=network-online.target docker.service caddy.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/learn-vello-deploy
+TimeoutStartSec=45min
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+UMask=0022

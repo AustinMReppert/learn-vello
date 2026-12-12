@@ -1,0 +1,15 @@
+{
+  "name": "vello-gpu-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "node scripts/build-editor.js"
+  },
+  "dependencies": {
+    "monaco-editor": "0.58.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

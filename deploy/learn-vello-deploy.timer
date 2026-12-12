@@ -1,0 +1,10 @@
+[Unit]
+Description=Check learn-vello main for new commits
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

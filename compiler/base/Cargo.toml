@@ -1,0 +1,19 @@
+[package]
+name = "playground"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+glifo = { git = "https://github.com/linebender/vello.git", branch = "main" }
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
+vello_gpu = { git = "https://github.com/linebender/vello.git", branch = "main", default-features = false, features = ["std", "webgl", "all_shader_features", "text"] }
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+
+[profile.dev]
+debug = false
+incremental = false
+
+[profile.dev.package."*"]
+opt-level = 2

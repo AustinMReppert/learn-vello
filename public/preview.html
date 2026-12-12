@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'">
+  <title>Vello GPU canvas</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+    aside {
+      position: fixed; bottom: 10px; right: 10px; box-sizing: border-box;
+      width: min(330px, 100vw - 20px); max-height: calc(100vh - 20px); overflow: auto;
+      padding: 12px; border-radius: 6px; color: #fff; background: rgb(0 0 0 / 79%);
+      font: 12px/1.55 Consolas, "Liberation Mono", monospace; font-variant-numeric: tabular-nums;
+    }
+    button, .label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    button {
+      width: 100%; padding: 0; border: 0; color: inherit; background: none; cursor: pointer;
+      font: inherit; font-size: 14px; font-weight: bold;
+    }
+    button::after {
+      content: ""; width: 6px; height: 6px; margin-right: 3px;
+      border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg);
+    }
+    button[aria-expanded="false"]::after { transform: rotate(225deg); }
+    button[aria-expanded="false"] ~ .detail { display: none; }
+    button[aria-expanded="false"] ~ .label { margin-top: 4px; }
+    #fps { margin-left: auto; color: #9bf4c8; }
+    .muted, thead { color: #d3d4da; }
+    .bar { height: 10px; display: flex; margin: 3px 0 7px; border-radius: 2px; overflow: hidden; background: #ffffff24; }
+    .build { background: #ef4444; }
+    .submit { background: #f59e0b; }
+    .wait { background: #ffffff40; }
+    .gpu { background: #a855f7; }
+    table { width: 100%; margin: 9px 0 6px; border-collapse: collapse; }
+    th, td { text-align: right; padding: 1px 0; font-weight: normal; }
+    th:first-child { text-align: left; }
+    th i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+    tr[title] { cursor: help; }
+    @media (max-width: 320px) {
+      aside { padding: 8px; font-size: 11px; }
+      button { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas aria-label="Rendered Vello scene"></canvas>
+  <aside hidden aria-label="Performance data">
+    <button aria-expanded="true" aria-controls="timings" title="Toggle detailed timings">Vello GPU · WebGL2 <span id="fps"></span></button>
+    <div id="size" class="detail muted"></div>
+    <table id="timings" class="detail" aria-label="Rolling timings in milliseconds">
+      <thead><tr><th>Time (ms)</th><th>Avg</th><th title="95th percentile">P95</th><th>Max</th></tr></thead>
+      <tbody>
+        <tr title="Time between animation frames"><th>Frame</th></tr>
+        <tr title="Reset the scene and run your draw function"><th><i class="build"></i>Scene build</th></tr>
+        <tr title="CPU time to prepare and submit WebGL2 commands"><th><i class="submit"></i>Render/submit</th></tr>
+        <tr title="Time outside the measured CPU work, including scheduling and display wait"><th><i class="wait"></i>Browser/rAF</th></tr>
+        <tr title="Scene build plus render and submission"><th>CPU total</th></tr>
+        <tr title="Asynchronous GPU queries overlap CPU work and may arrive several frames later"><th><i class="gpu"></i>GPU execution</th></tr>
+      </tbody>
+    </table>
+    <div class="label">Frame <span id="frame"></span></div>
+    <div class="bar"><div class="build"></div><div class="submit"></div><div class="wait"></div></div>
+    <div class="label">GPU execution <span id="gpu"></span></div>
+    <div class="bar"><div class="gpu"></div></div>
+    <div class="detail muted" id="shaders" title="One-time shader compilation and linking during renderer startup"></div>
+  </aside>
+  <script type="module">
+    const $ = selector => document.querySelector(selector);
+    const canvas = $('canvas');
+    const panel = $('aside');
+    const details = $('button');
+    const canHover = matchMedia('(hover: hover)');
+    let expanded;
+    details.onclick = () => {
+      expanded = details.getAttribute('aria-expanded') !== 'true';
+      details.setAttribute('aria-expanded', expanded);
+    };
+    const report = error => parent.postMessage({ error: String(error) }, '*');
+    let loading = false;
+    let renderer, Preview;
+    let showStats = false;
+    let stop = () => {};
+
+    // Follow Vello's native_webgl example. Only the stats view redraws continuously.
+    function measure() {
+      const gl = canvas.getContext('webgl2');
+      const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+      const pending = [];
+      const rows = [...document.querySelectorAll('tbody tr')];
+      const samples = rows.map(row => {
+        if (row.cells.length === 1) for (let i = 0; i < 3; i++) row.insertCell();
+        for (const cell of row.querySelectorAll('td')) cell.textContent = '–';
+        return [];
+      });
+      let animation, previous, updated;
+      details.setAttribute('aria-expanded', expanded ?? (innerWidth >= 450 && innerHeight >= 420));
+      panel.hidden = false;
+      $('#size').textContent = canvas.width + ' × ' + canvas.height + ' px';
+      $('#shaders').textContent = renderer.shader_count() + ' shaders ready in ' + renderer.shader_ms().toFixed(1) + ' ms';
+      $('#gpu').textContent = ext ? 'Waiting…' : 'Unavailable';
+      $('#fps').textContent = $('#frame').textContent = '';
+      for (const bar of panel.querySelectorAll('.bar div')) bar.style.width = '0%';
+
+      function record(index, value) {
+        const values = samples[index];
+        values.push(value);
+        if (values.length > 120) values.shift();
+      }
+
+      function update() {
+        const averages = samples.map((values, i) => {
+          if (!values.length) return 0;
+          const sorted = [...values].sort((a, b) => a - b);
+          const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+          const cells = rows[i].cells;
+          cells[1].textContent = mean.toFixed(2);
+          cells[2].textContent = sorted[Math.ceil(sorted.length * .95) - 1].toFixed(2);
+          cells[3].textContent = sorted.at(-1).toFixed(2);
+          return mean;
+        });
+        const [frame, build, submit, wait, total, gpu] = averages;
+        $('#fps').textContent = frame ? (1000 / frame).toFixed(1) + ' FPS' : '';
+        $('#frame').textContent = frame.toFixed(2) + ' ms · CPU ' + total.toFixed(2) + ' ms';
+        if (samples[5].length) $('#gpu').textContent = gpu.toFixed(2) + ' ms';
+        const scale = Math.max(total + wait, gpu, 0.001);
+        for (const [name, value] of Object.entries({ build, submit, wait, gpu })) {
+          $('.bar .' + name).style.width = 100 * value / scale + '%';
+        }
+      }
+
+      function clearQueries() {
+        for (const query of pending) gl.deleteQuery(query);
+        pending.length = 0;
+      }
+
+      function tick(now) {
+        // Read completed GPU work only. A disjoint event invalidates outstanding queries.
+        if (ext && gl.getParameter(ext.GPU_DISJOINT_EXT)) clearQueries();
+        while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+          const query = pending.shift();
+          record(5, gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6);
+          gl.deleteQuery(query);
+        }
+        const query = ext && pending.length < 8 && gl.createQuery();
+        const start = performance.now();
+        renderer.build(canvas.width, canvas.height);
+        const built = performance.now();
+        if (query) gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
+        try {
+          renderer.render();
+        } finally {
+          if (query) {
+            gl.endQuery(ext.TIME_ELAPSED_EXT);
+            pending.push(query);
+          }
+        }
+        const end = performance.now();
+        if (previous !== undefined) {
+          const frame = now - previous;
+          record(0, frame);
+          record(1, built - start);
+          record(2, end - built);
+          record(3, Math.max(0, frame - (end - start)));
+          record(4, end - start);
+          if (updated === undefined || (now - updated >= 250 && !(canHover.matches && panel.matches(':hover')))) {
+            update();
+            updated = now;
+          }
+        }
+        previous = now;
+        animation = requestAnimationFrame(tick);
+      }
+
+      animation = requestAnimationFrame(tick);
+      return () => {
+        cancelAnimationFrame(animation);
+        clearQueries();
+        panel.hidden = true;
+      };
+    }
+
+    function syncStats() {
+      stop();
+      stop = showStats && renderer && !document.hidden ? measure() : () => {};
+    }
+
+    function resize() {
+      const width = Math.round(canvas.clientWidth * devicePixelRatio);
+      const height = Math.round(canvas.clientHeight * devicePixelRatio);
+      if (!width || !height || (renderer && canvas.width === width && canvas.height === height)) return;
+      canvas.width = width;
+      canvas.height = height;
+      const firstFrame = !renderer;
+      renderer ??= new Preview(canvas);
+      renderer.draw(width, height);
+      syncStats();
+      if (firstFrame) parent.postMessage({ running: true }, '*');
+    }
+
+    canvas.addEventListener('webglcontextlost', () => {
+      stop();
+      report('WebGL2 context lost. Restart the preview.');
+    });
+    document.addEventListener('visibilitychange', syncStats);
+    addEventListener('error', event => report(event.message));
+    addEventListener('unhandledrejection', event => report(event.reason));
+    addEventListener('message', async event => {
+      if (parent === window || event.source !== parent || event.origin !== new URL(document.URL).origin) return;
+      if (typeof event.data?.showStats === 'boolean') {
+        showStats = event.data.showStats;
+        syncStats();
+        return;
+      }
+      if (loading || typeof event.data !== 'string') return;
+      loading = true;
+      const url = URL.createObjectURL(new Blob([event.data], { type: 'text/javascript' }));
+      try {
+        const app = await import(url);
+        const bytes = Uint8Array.fromBase64
+          ? Uint8Array.fromBase64(app.wasm)
+          : Uint8Array.from(atob(app.wasm), c => c.charCodeAt(0));
+        await app.default({ module_or_path: bytes });
+        Preview = app.Preview;
+        resize();
+        new ResizeObserver(resize).observe(canvas);
+        addEventListener('resize', resize);
+      } catch (error) {
+        report(error);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+target/
+/compiler/base/compilation
+/node_modules/
+/public/vendor/
+/.idea/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+.aws/
+.ssh/
+*.log
+/public/version.txt

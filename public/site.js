@@ -1,0 +1,72 @@
+const docs = document.body.classList.contains('docs');
+const brand = '<img src="/logo.svg" alt="" width="33" height="33">Vello GPU';
+const playgroundLink = `
+  <a href="/" aria-label="Playground">
+    <svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>Playground</span>
+  </a>`;
+const docsLink = `<a href="/docs/" aria-label="Vello GPU documentation">
+        <svg viewBox="0 0 24 24"><path d="M12 6C10 4.6 5.9 4 2 5v14c3.9-1 8-.4 10 1 2-1.4 6.1-2 10-1V5c-3.9-1-8-.4-10 1Zm0 0v14"/></svg><span>Docs</span>
+      </a>`;
+
+document.querySelector('.site-header').innerHTML = `
+  <div>
+    ${docs
+      ? `<a class="brand" href="/docs/">${brand} <span>Docs</span></a>`
+      : `<h1><a class="brand" href="/">${brand} <span>Playground</span></a></h1>`}
+    <small>Not an official Linebender project.</small>
+  </div>
+  <nav aria-label="Resources">
+    ${docs ? playgroundLink : docsLink}
+    <a href="https://github.com/linebender/vello/tree/main/vello_gpu" target="_blank" rel="noopener" aria-label="Vello GPU on GitHub">
+      <svg viewBox="0 0 24 24" class="filled"><path d="M12 .9a11.35 11.35 0 0 0-3.59 22.12c.57.1.78-.25.78-.55v-2.11c-3.16.69-3.83-1.34-3.83-1.34-.52-1.31-1.27-1.66-1.27-1.66-1.03-.71.08-.7.08-.7 1.14.08 1.74 1.18 1.74 1.18 1.02 1.75 2.67 1.25 3.32.95.1-.74.4-1.24.72-1.53-2.52-.28-5.17-1.26-5.17-5.61 0-1.24.44-2.26 1.17-3.05-.12-.29-.5-1.45.12-3.01 0 0 .96-.31 3.12 1.16a10.78 10.78 0 0 1 5.68 0c2.16-1.47 3.11-1.16 3.11-1.16.62 1.56.24 2.72.12 3.01.73.79 1.17 1.81 1.17 3.05 0 4.36-2.65 5.32-5.18 5.61.41.35.77 1.04.77 2.11v3.1c0 .31.21.66.78.55A11.35 11.35 0 0 0 12 .9Z"/></svg><span>GitHub</span>
+    </a>
+    <span class="separator"></span>
+    <button id="theme" class="icon" aria-label="Toggle dark theme" title="Toggle theme" aria-pressed="false">
+      <svg viewBox="0 0 24 24" class="moon"><path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"/></svg>
+      <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    </button>
+  </nav>`;
+
+if (docs) {
+  const nav = document.querySelector('.docs-nav');
+  nav.innerHTML = `
+    <a href="/docs/">Overview</a>
+    <a href="/docs/getting-started.html">Getting started</a>
+    <a href="/docs/orbit.html">Draw an orbit</a>
+    <a href="/docs/#text">Text</a>`;
+
+  const path = location.pathname.replace(/index\.html$/, '');
+  const links = [...nav.querySelectorAll('a')].filter(link => link.pathname === path);
+  function markCurrentLink() {
+    const current = links.find(link => link.hash === location.hash) ?? links.find(link => !link.hash);
+    nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    current?.setAttribute('aria-current', current.hash ? 'location' : 'page');
+  }
+  markCurrentLink();
+  window.addEventListener('hashchange', markCurrentLink);
+}
+
+const theme = document.querySelector('#theme');
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+let preference;
+try { preference = localStorage.getItem('theme'); } catch { /* Storage disabled. */ }
+
+function applyTheme() {
+  const dark = preference === 'dark' || (preference !== 'light' && systemTheme.matches);
+  document.documentElement.classList.toggle('dark', dark);
+  theme.setAttribute('aria-pressed', dark);
+  theme.dispatchEvent(new Event('change'));
+}
+
+applyTheme();
+systemTheme.addEventListener('change', applyTheme);
+window.addEventListener('storage', event => {
+  if (event.key !== 'theme' && event.key !== null) return;
+  preference = event.newValue;
+  applyTheme();
+});
+theme.onclick = () => {
+  preference = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+  applyTheme();
+  try { localStorage.setItem('theme', preference); } catch { /* Storage disabled. */ }
+};

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The coordinator calls "cargo-wasm wasm --bin playground -o compilation".
+if [[ $# != 5 || $1 != wasm || $2 != --bin || $3 != playground || $4 != -o ]]; then
+    echo 'Usage: cargo wasm --bin playground -o OUTPUT' >&2
+    exit 1
+fi
+
+# The image already contains the resolved dependencies and proc macros.
+# Only compile the scene and its fixed renderer inside this one-use worker.
+export CARGO_MANIFEST_DIR="$PWD" CARGO_PKG_NAME=playground CARGO_PKG_VERSION=0.0.1
+externs=()
+for name in vello_gpu glifo skrifa wasm_bindgen web_sys; do
+    lib=(deps/lib"$name"-*.rlib)
+    externs+=(--extern "$name=${lib[0]}")
+done
+rustc --edition=2024 --target wasm32-unknown-unknown --crate-name playground \
+    -L dependency=deps "${externs[@]}" -C strip=debuginfo -o playground.wasm src/main.rs
+wasm-bindgen playground.wasm \
+    --target web --remove-name-section --no-typescript \
+    --out-name app --out-dir target/pkg
+
+# Return the bindings and binary through Playground's single UTF-8 output file.
+{
+    cat target/pkg/app.js
+    printf "\nconst wasmBase64 = '"
+    base64 -w 0 target/pkg/app_bg.wasm
+    printf "';\nexport { wasmBase64 as wasm };\n"
+} > "$5"

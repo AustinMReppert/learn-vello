@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn to draw vector graphics and text with Vello GPU, Rust and WebGL2.">
+  <title>Vello GPU documentation · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article>
+      <h1>Vello GPU documentation</h1>
+      <p class="lead">Vello GPU draws 2D vector graphics. Describe a scene in Rust with paths, colors and gradients, then see the result on a WebGL2 canvas.</p>
+
+      <div class="guides">
+        <a href="getting-started.html">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 12h9"/><circle cx="12" cy="12" r="1"/></svg>
+          <strong>Getting started <span>→</span></strong>
+          Fill a circle and keep it centered as the canvas changes size.
+        </a>
+        <a href="orbit.html">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-45 12 12)"/></svg>
+          <strong>Draw an orbit <span>→</span></strong>
+          Turn one ellipse into a ring of overlapping gradient strokes.
+        </a>
+        <a href="#text">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></svg>
+          <strong>Draw text <span>→</span></strong>
+          Place letters on a baseline and experiment with their spacing.
+        </a>
+      </div>
+
+      <section class="prose">
+        <h2>What goes into a scene?</h2>
+        <p>The playground calls your <code>draw</code> function with an empty <code>Scene</code>. Each draw command adds a shape on top of the previous ones. For example, the Sunset scene draws the sky first, the sun second and the hills last.</p>
+        <dl>
+          <dt>Geometry</dt>
+          <dd>Use <code>vello_gpu::kurbo</code> to describe points, shapes and Bézier curves. Convert a shape into a path with <code>to_path</code>.</dd>
+          <dt>Paint</dt>
+          <dd>Pass a solid color or a reference to a gradient with each draw. Multiple shapes can share one gradient.</dd>
+          <dt>Fills and strokes</dt>
+          <dd>Pass a <code>FillDraw</code> to <code>scene.fill</code> to paint the interior. For an outline, combine a path, stroke style and paint in a <code>StrokeDraw</code> and call <code>scene.stroke</code>.</dd>
+        </dl>
+        <h2>From Rust to the canvas</h2>
+        <p>The server compiles your scene to WebAssembly. In the browser, Vello prepares paths on the CPU and uses the GPU to rasterize and composite them. The playground manages the WebGL2 context and redraws the scene when you resize the preview.</p>
+        <p>The <a href="/">playground</a> follows Vello’s <a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs">main branch</a>. Check the current scene methods there if a saved example stops compiling.</p>
+      </section>
+
+      <section id="text" aria-labelledby="text-title">
+        <h2 id="text-title">Draw text</h2>
+        <p class="lead">Change <code>Hello, Vello!</code> to your name. The preview updates when you pause typing. Use the steps below to explore how Vello draws each letter.</p>
+        <div class="lesson">
+          <div class="steps" role="group" aria-label="Text walkthrough">
+            <button aria-pressed="true" aria-controls="font" data-code="let text =">1. Font</button>
+            <button aria-pressed="false" aria-controls="spacing" data-code="x +=">2. Spacing</button>
+            <button aria-pressed="false" aria-controls="ink" data-code="let ink =">3. Paint</button>
+          </div>
+          <div aria-live="polite">
+            <p id="font">A glyph is the shape a font draws for a letter or symbol. We load the bundled Roboto font once with <code>LazyLock</code>. Its character map tells us which glyph to use for each character in this example.</p>
+            <p id="spacing" hidden>After each glyph, <code>advance_width</code> tells us how far to move right. Add <code> + size * 0.05</code> before the semicolon on the highlighted line to spread the letters apart.</p>
+            <p id="ink" hidden>The whole line shares one paint. Try <code>Color::from_rgb8(0, 130, 110)</code> for teal. The call to <code>fill_glyphs</code> fills every glyph with that color.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <strong class="live">Live example</strong>
+        </div>
+        <div class="workspace" data-example="text" data-title="Text"></div>
+
+        <div class="prose">
+          <h3>How the letters line up</h3>
+          <p>Each glyph has an ID and a position. The example places them on a shared baseline at <code>y = 0</code>. The final value of <code>x</code> gives the line width. <code>Affine::translate</code> moves the entire line into the middle of the canvas.</p>
+          <p>For text, add <code>resources: &amp;mut Resources</code> as the second argument to <code>draw</code>. The playground supplies these resources for the renderer. Pass them to <code>scene.glyph_run</code> to prepare a group of glyphs that share a font, color and transform.</p>
+          <h3>When to use text shaping</h3>
+          <p>This example handles a single line of simple Latin text. Some letters change shape next to a neighbor, and a pair like <code>fi</code> can share one glyph. For ligatures, joined scripts or right-to-left text, use a layout library such as <a href="https://github.com/linebender/parley">Parley</a> to choose and position glyphs before sending them to Vello.</p>
+        </div>
+        <a class="next" href="/">Open the playground <span>→</span></a>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

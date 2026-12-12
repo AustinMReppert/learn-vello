@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Write Rust scenes and render 2D vector graphics in your browser with Vello GPU and WebGL2.">
+  <title>Vello GPU Playground</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="vendor/monaco.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main>
+    <div class="toolbar">
+      <label class="select">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <select id="example" aria-label="Example">
+          <option value="orbit">Orbit</option>
+          <option value="sunset">Sunset</option>
+          <option value="circle">Circle</option>
+          <option value="text">Text</option>
+        </select>
+        <svg><use href="#chevron"/></svg>
+      </label>
+    </div>
+    <div class="workspace"></div>
+  </main>
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <form method="dialog">
+      <h2 id="share-title">Share scene</h2>
+      <button class="icon" aria-label="Close" title="Close">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </form>
+    <p id="share-note">Anyone with this link can read a copy of your current Rust code.</p>
+    <div>
+      <input id="share-url" aria-label="Scene link" readonly>
+      <button id="copy-link" aria-live="polite">Copy link</button>
+    </div>
+  </dialog>
+</body>
+</html>

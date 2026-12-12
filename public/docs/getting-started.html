@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Draw a circle and experiment with size, position and color in the Vello GPU playground.">
+  <title>Getting started · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article>
+      <h1>Getting started</h1>
+      <p class="lead">Start with a solid circle. Try changing <code>0.28</code> to <code>0.4</code> in the radius calculation. The preview rebuilds when you pause typing.</p>
+
+      <div class="toolbar">
+        <strong class="live">Live example</strong>
+      </div>
+      <div class="workspace" data-example="circle" data-title="Circle"></div>
+
+      <section class="prose">
+        <h2>Draw your first shape</h2>
+        <ol>
+          <li><strong>Find the center.</strong> The origin is the top left of the canvas. X increases to the right and Y increases downward. Divide the width and height by two to get the center in pixels.</li>
+          <li><strong>Pick a radius.</strong> Basing the radius on the shorter side keeps the circle inside the canvas in portrait and landscape. Expand the preview to see it resize.</li>
+          <li><strong>Set a paint.</strong> Each channel in <code>Color::from_rgb8</code> ranges from 0 to 255. Try <code>Color::from_rgb8(0, 164, 145)</code> for teal.</li>
+          <li><strong>Fill the path.</strong> The <code>Shape</code> trait supplies <code>to_path</code>. Its argument controls how closely the path approximates the circle. <code>FillDraw::new</code> combines the path and paint, and <code>scene.fill</code> draws the interior.</li>
+        </ol>
+        <details>
+          <summary>Using the editor and preview</summary>
+          <p>Type <code>scene.</code> or press <strong>Ctrl+Space</strong> for completions. The live examples in these guides run your edits automatically. In the main playground, use <strong>Run</strong> or <strong>Ctrl+Enter</strong> to compile.</p>
+          <p>Open <strong>Console</strong> to read compiler messages. The last successful preview stays visible when Rust reports an error. <strong>Reset</strong> restores the original code and <strong>Download</strong> saves your scene as <code>scene.rs</code>.</p>
+          <p>Turn on <strong>Stats</strong> in the preview to draw continuously and measure frame rate, scene building and rendering. Click the panel heading to expand the timing table. Hover over a row for an explanation. GPU time is available on browsers that support WebGL2 timer queries. Turn Stats off to return to a still preview.</p>
+          <p>The preview requires a browser with hardware acceleration and WebGL2 enabled. If the context is unavailable, check your browser’s graphics settings and restart the preview.</p>
+        </details>
+      </section>
+      <a class="next" href="orbit.html">Next · Draw an orbit <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>
