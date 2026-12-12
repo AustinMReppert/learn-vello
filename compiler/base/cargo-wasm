@@ -17,7 +17,7 @@ for name in vello_gpu glifo skrifa wasm_bindgen web_sys; do
 done
 rustc --edition=2024 --target wasm32-unknown-unknown --crate-name playground \
     -L dependency=deps "${externs[@]}" -C strip=debuginfo -o playground.wasm src/main.rs
-wasm-bindgen playground.wasm \
+MALLOC_ARENA_MAX=1 wasm-bindgen playground.wasm \
     --target web --remove-name-section --no-typescript \
     --out-name app --out-dir target/pkg
 
