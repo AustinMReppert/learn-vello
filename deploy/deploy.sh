@@ -62,7 +62,8 @@ if git -C .source ls-tree -r "$sha" | grep -E '^(120000|160000) '; then
     echo 'Unexpected symlink or submodule' >&2
     exit 1
 fi
-git -C .source archive "$sha" | tar --no-same-owner -xf -
+# Give even an older checkout fresh mtimes so Cargo rebuilds changed local sources.
+git -C .source archive "$sha" | tar --no-same-owner --touch -xf -
 rm -rf -- .source
 test ! -e public/version.txt
 mkdir -p public/vendor node_modules ui/target/release "$cache/target"

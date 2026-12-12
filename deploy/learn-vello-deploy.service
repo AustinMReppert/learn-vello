@@ -6,6 +6,8 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
+CacheDirectory=learn-vello
+Environment=HOME=/var/cache/learn-vello
 ExecStart=/usr/local/sbin/learn-vello-deploy
 TimeoutStartSec=45min
 PrivateTmp=true
