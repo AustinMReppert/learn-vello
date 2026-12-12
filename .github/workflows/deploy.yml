@@ -38,3 +38,10 @@ jobs:
             jq -Rs '{code: .}' |
             curl -fsS --max-time 90 -H 'Content-Type: application/json' --data-binary @- https://learn-vello.com/compile |
             jq -e '.success and (.code | contains("export class Preview"))' >/dev/null
+      - name: Verify Rust analysis against Vello
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 150 -H 'Origin: https://learn-vello.com' -H 'Content-Type: application/json' \
+            --data '{"feature":"hover","code":"pub fn draw(s: &mut vello_gpu::Scene) {}","line":0,"character":32}' \
+            https://learn-vello.com/analysis | jq -e '.contents.value | contains("vello_gpu")' >/dev/null

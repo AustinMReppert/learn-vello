@@ -49,9 +49,14 @@ const BUSY: (StatusCode, &str) = (
     "Compiler busy. Try again shortly.",
 );
 
+static IMAGE: RwLock<Image> = RwLock::const_new(Image::new(String::new()));
+
+pub async fn active_revision() -> String {
+    IMAGE.read().await.revision.clone()
+}
+
 // Keep the tag on the resolved revision while workers are using it.
 async fn prepare_image() -> io::Result<RwLockReadGuard<'static, Image>> {
-    static IMAGE: RwLock<Image> = RwLock::const_new(Image::new(String::new()));
     let current = IMAGE.read().await;
     if current.revision == resolve_main().await? {
         return Ok(current);
@@ -79,6 +84,7 @@ async fn prepare_image() -> io::Result<RwLockReadGuard<'static, Image>> {
         }
         eprintln!("Using Vello main at {revision}");
         *active = Image::new(revision);
+        crate::analysis::warm();
     }
     Ok(active.downgrade())
 }

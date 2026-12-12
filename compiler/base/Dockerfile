@@ -36,6 +36,23 @@ RUN --mount=type=cache,id=vello-cargo,target=/playground/.cargo,uid=1000,gid=100
     | jq -r 'select(.reason == "compiler-artifact") | .filenames[] | select(endswith(".so") or (contains("/wasm32-unknown-unknown/") and endswith(".rlib")))' \
     | xargs -d '\n' cp -t deps
 
+# The editor needs Rust sources, whereas compiler workers only need the rlibs.
+# Both images use the lockfile resolved by the same dependency build.
+FROM wasm AS analyzer
+RUN rustup component add rust-analyzer rust-src \
+    && install -d -o playground -g playground /vendor
+USER playground
+WORKDIR /playground
+COPY --from=dependencies --chown=playground /playground/Cargo.toml /playground/Cargo.lock ./
+COPY --chown=playground src/ src/
+ENV CARGO_HOME=/tmp/cargo CARGO_TARGET_DIR=/tmp/target
+RUN --mount=type=cache,id=vello-cargo,target=/tmp/cargo,uid=1000,gid=1000,sharing=locked \
+    mkdir .cargo && cargo vendor --locked --versioned-dirs /vendor > .cargo/config.toml
+ENV CARGO_NET_OFFLINE=true
+RUN rust-analyzer --version && cargo metadata --locked --offline --format-version 1 \
+    --filter-platform wasm32-unknown-unknown > /dev/null
+ENTRYPOINT ["rust-analyzer"]
+
 FROM wasm
 COPY --from=tools /usr/local/cargo/bin/worker /usr/local/bin/
 COPY --from=tools /usr/local/cargo/bin/wasm-bindgen /usr/local/bin/

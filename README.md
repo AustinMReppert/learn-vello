@@ -22,6 +22,7 @@ For trusted local code, you can instead build directly on the host.
 
 ```sh
 rustup target add wasm32-unknown-unknown
+rustup component add rust-analyzer rust-src
 cargo install --locked --version 0.2.130 wasm-bindgen-cli
 cargo run --locked --manifest-path ui/Cargo.toml -- --local
 ```
@@ -29,6 +30,16 @@ cargo run --locked --manifest-path ui/Cargo.toml -- --local
 Local mode binds to loopback. Only compile code you trust in this mode. Source can use Rust macros to read files accessible to the compiler. Do not publish this mode through a tunnel or proxy.
 
 Open [the playground](http://127.0.0.1:5001/) and select Orbit, Sunset, Circle or Text. The first build prepares dependencies. Press **Run** or **Ctrl+Enter** (**⌘+Enter** on macOS) to compile an edit. **Ctrl+Space** suggests Vello methods, types and Rust names. **Download** saves the current `scene.rs`. The [docs examples](http://127.0.0.1:5001/docs/) automatically rebuild after you pause typing.
+
+## IntelliSense
+
+The first compile starts rust-analyzer for the playground and docs. Wait for **rust-analyzer** in the editor footer. Hover over a function to read its Rust documentation, type a dot or press **Ctrl+Space** for completions, and use **F12** to jump to definitions in your scene. Parameter hints follow nested calls. The editor also shows diagnostics as you type. Press **Run** for the full compiler check.
+
+Live analysis sends the current scene to the playground server as you edit. Click **rust-analyzer** to pause or resume analysis. Compilation is independent, including automatic builds on documentation pages. Shared scenes wait for **Run** before either operation. With `--local`, analysis runs on your machine.
+
+In Docker mode, the server builds the `analyzer` image from the compiler’s resolved lockfile and the WebAssembly target. One warm container runs without network access or host mounts, with a read-only root filesystem, one CPU and a 2 GiB memory limit. The server serializes requests, supplies each source in full and clears the open document after each query. Completion details are recomputed from the requesting editor’s snapshot. Build scripts and procedural macros are disabled during analysis, so generated APIs may be incomplete.
+
+Run `node scripts/test-analyzer.js` with the loopback server running to check IntelliSense against all four examples, an unsaved custom type and interleaved edits from two editors.
 
 ## Measuring performance
 

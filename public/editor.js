@@ -1,11 +1,9 @@
 import * as monaco from './vendor/monaco.js';
-import { rustCompletions } from './rust.js';
+import { installAnalyzer } from './rust.js?v=3';
 
 self.MonacoEnvironment = {
   getWorker: () => new Worker(new URL('./vendor/editor.worker.js', import.meta.url), { type: 'module' })
 };
-
-monaco.languages.registerCompletionItemProvider('rust', rustCompletions);
 
 const host = document.querySelector('#source');
 const position = document.querySelector('#position');
@@ -14,6 +12,8 @@ export const editor = monaco.editor.create(host, {
   model: null,
   ariaLabel: 'Rust source code',
   automaticLayout: true,
+  fixedOverflowWidgets: true,
+  hover: { enabled: true, delay: 250 },
   minimap: { enabled: false },
   stickyScroll: { enabled: false },
   scrollBeyondLastLine: false,
@@ -29,6 +29,7 @@ export const editor = monaco.editor.create(host, {
   insertSpaces: true,
   detectIndentation: false,
 });
+export const configureRust = installAnalyzer(editor);
 
 compact.addEventListener('change', () => {
   editor.updateOptions({ fontSize: compact.matches ? 12 : 14, lineHeight: compact.matches ? 20 : 23 });

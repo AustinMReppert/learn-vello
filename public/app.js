@@ -1,6 +1,6 @@
 import './site.js';
-import './workspace.js';
-import { editor, openExample, setEditorTheme, showDiagnostics } from './editor.js';
+import './workspace.js?v=3';
+import { configureRust, editor, openExample, setEditorTheme, showDiagnostics } from './editor.js?v=3';
 import { enableSharing, readScene } from './share.js';
 
 const $ = selector => document.querySelector(selector);
@@ -124,6 +124,7 @@ async function compile() {
     const reused = response.status === 204;
     const result = reused ? lastSuccess.result : await response.json();
     if (stale()) return;
+    configureRust(model, result.revision);
     showDiagnostics(model, version, result.stderr);
     const details = (result.stderr + result.stdout).trim();
     const versionInfo = 'Vello GPU · main @ ' + result.revision + '\n';

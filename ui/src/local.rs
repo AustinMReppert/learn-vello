@@ -11,7 +11,7 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{fs, io, path::Path, process::Command, sync::Mutex};
 
-const PROJECT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/local");
+pub const PROJECT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/local");
 static PROJECT_LOCK: Mutex<Option<String>> = Mutex::new(None);
 
 pub async fn compile(

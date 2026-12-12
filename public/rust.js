@@ -1,114 +1,209 @@
-import { editor, languages, Range } from './vendor/monaco.js';
+import { editor as editorApi, languages, MarkerSeverity, Range } from './vendor/monaco.js';
 
-const keywords = 'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self static struct super trait true type unsafe use where while';
-const primitives = 'bool char str usize isize u8 u16 u32 u64 u128 i8 i16 i32 i64 i128 f32 f64';
+const allowed = new WeakSet();
+let ready;
+let revision;
+let timer;
+const status = document.querySelector('.language');
+let enabled = true;
+let retry;
+let generation = 0;
 
-// Empty parentheses mark zero-argument calls. An ellipsis puts the caret inside.
-const sceneMethods = 'fill(…) stroke(…) glyph_run(…) fill_blurred_rounded_rect(…) push_clip(…) pop_clip() push_layer(…) pop_layer() width() height() reset() reset_with(…)';
-const drawingMethods = [
-  'with_transform(…) with_fill_rule(…) with_aliasing_threshold(…) with_blend_mode(…)',
-  'with_clip(…) with_opacity(…) with_path(…) with_inverted(…)',
-  'move_to(…) line_to(…) quad_to(…) curve_to(…) close_path() apply_affine(…) elements() segments()',
-  'to_path(…) into_path(…) bounding_box() center() width() height() inflate(…) to_rounded_rect(…) to_ellipse()',
-  'then_translate(…) then_rotate(…) then_rotate_about(…) then_scale(…) then_scale_non_uniform(…) inverse()',
-  'with_stops(…) with_extend(…) with_alpha(…) multiply_alpha(…)',
-  'with_caps(…) with_start_cap(…) with_end_cap(…) with_join(…) with_miter_limit(…) with_dashes(…)',
-  'font_size(…) hint(…) fill_glyphs(…) stroke_glyphs(…) charmap() glyph_metrics(…) advance_width(…)',
-].join(' ');
-const vello = 'Scene Resources FillDraw StrokeDraw DrawShape Paint PaintRef Brush BrushRef Layer Clip BlurredRoundedRect BlurredRoundedRectDraw ResetOptions';
-const kurbo = 'Affine Arc BezPath Cap Circle CubicBez Ellipse Join Line Point QuadBez Rect RoundedRect Shape Size Stroke Vec2';
-const peniko = 'BlendMode Blob Color ColorStop ColorStops Compose Extend Fill FontData Gradient Mix';
-const modules = {
-  vello_gpu: vello + ' kurbo peniko color',
-  glifo: 'Glyph', skrifa: 'FontRef MetadataProvider instance', instance: 'LocationRef Size',
-  kurbo, peniko: peniko + ' color kurbo', color: 'palette AlphaColor Srgb', palette: 'css',
-};
-const constructors = {
-  Scene: 'new(…)', FillDraw: 'new(…)', StrokeDraw: 'new(…)', BlurredRoundedRectDraw: 'new(…)',
-  Paint: 'new(…) new_color(…) new_gradient(…) from(…) default()', PaintRef: 'new(…) from(…) default()',
-  Clip: 'new(…)', Layer: 'default()', ResetOptions: 'default()',
-  Affine: 'new(…) translate(…) rotate(…) rotate_about(…) scale(…) scale_about(…) scale_non_uniform(…) skew(…)',
-  BezPath: 'new() with_capacity(…) from_svg(…)',
-  Rect: 'new(…) from_points(…) from_origin_size(…) from_center_size(…)',
-  RoundedRect: 'new(…) from_rect(…) from_points(…) from_origin_size(…)',
-  Ellipse: 'new(…) from_rect(…) from_affine(…)',
-  Color: 'new(…) from_rgb8(…) from_rgba8(…)',
-  Gradient: 'new_linear(…) new_radial(…) new_two_point_radial(…) new_sweep(…)',
-  ColorStop: 'from(…)', ColorStops: 'new()',
-  Blob: 'new(…) from(…)', FontData: 'new(…)', FontRef: 'new(…) from_index(…)', LocationRef: 'default() new(…)',
-  Arc: 'new(…)', Circle: 'new(…)', CubicBez: 'new(…)', Line: 'new(…)', QuadBez: 'new(…)',
-  Point: 'new(…)', Size: 'new(…)', Vec2: 'new(…)', Stroke: 'new(…)', BlendMode: 'new(…)',
-  Rc: 'new(…)', Cell: 'new(…)', Vec: 'new()', String: 'new() from(…)',
-};
-const variants = {
-  DrawShape: 'Rect(…) Path(…)', Brush: 'Solid(…) Gradient(…)', BrushRef: 'Solid(…) Gradient(…)',
-  Affine: 'IDENTITY FLIP_X FLIP_Y', Point: 'ORIGIN ZERO', Vec2: 'ZERO', Rect: 'ZERO', Size: 'ZERO',
-  Cap: 'Butt Square Round', Join: 'Bevel Miter Round', Fill: 'NonZero EvenOdd', Extend: 'Pad Repeat Reflect',
-  Color: 'BLACK WHITE TRANSPARENT',
-  css: 'BLACK WHITE RED GREEN BLUE ORANGE GOLD YELLOW AQUA CYAN TEAL PURPLE PINK CORAL INDIGO REBECCA_PURPLE',
-  Mix: 'Normal Multiply Screen Overlay Darken Lighten ColorDodge ColorBurn HardLight SoftLight Difference Exclusion Hue Saturation Color Luminosity',
-  Compose: 'Clear Copy Dest SrcOver DestOver SrcIn DestIn SrcOut DestOut SrcAtop DestAtop Xor Plus PlusLighter',
-};
-
-const kind = languages.CompletionItemKind;
-function entries(names, kind) {
-  return names.split(' ').map(label => ({ label, kind }));
+function showStatus(label, title) {
+  status.lastChild.textContent = label;
+  status.title = title;
 }
 
-const sceneMembers = entries(sceneMethods, kind.Method);
-const members = entries(drawingMethods + ' clone() to_string() into_iter() unwrap() unwrap_or_default()', kind.Method);
-const globals = [
-  ...entries(vello + ' ' + kurbo + ' ' + peniko + ' String Vec Option Result Some None Ok Err Self', kind.Struct),
-  ...entries('Glyph FontRef MetadataProvider LocationRef', kind.Struct),
-  ...entries('vello_gpu kurbo peniko glifo skrifa std', kind.Module),
-  ...entries(keywords, kind.Keyword),
-  ...entries(primitives, kind.Struct),
-  ...entries('format!(…) vec!(…) println!(…) include_bytes!(…)', kind.Function),
-];
-
-function candidates(before) {
-  if (before.endsWith('.')) {
-    if (/(?:\.|\b\d+)\.$/.test(before)) return [];
-    return /\bscene\.$/.test(before) ? sceneMembers : members;
-  }
-  const path = before.match(/(\w+)::$/)?.[1];
-  if (path) {
-    if (Object.hasOwn(modules, path)) return entries(modules[path], kind.Module);
-    const items = [];
-    if (Object.hasOwn(constructors, path)) items.push(...entries(constructors[path], kind.Constructor));
-    if (Object.hasOwn(variants, path)) items.push(...entries(variants[path], kind.EnumMember));
-    return items;
-  }
-  const bindings = before.matchAll(/\b(?:let(?:\s+mut)?|fn|const)\s+([a-zA-Z_]\w*)/g);
-  const locals = new Set(Array.from(bindings, match => match[1]));
-  if (/\bscene\s*:\s*&mut\s+(?:vello_gpu::)?Scene\b/.test(before)) locals.add('scene');
-  if (/\bresources\s*:\s*&mut\s+(?:vello_gpu::)?Resources\b/.test(before)) locals.add('resources');
-  return [...Array.from(locals, label => ({ label, kind: kind.Variable })), ...globals];
-}
-
-export const rustCompletions = {
-  triggerCharacters: ['.', ':'],
-  provideCompletionItems(model, position, context) {
-    const { lineNumber, column } = position;
-    const word = model.getWordAtPosition(position);
-    const range = new Range(lineNumber, word?.startColumn ?? column, lineNumber, word?.endColumn ?? column);
-    const before = model.getValueInRange(new Range(1, 1, lineNumber, range.startColumn));
-    if (context.triggerCharacter === ':' && !before.endsWith('::')) return;
-    // Check explicit triggers too, since Monaco can request them inside comments.
-    const token = editor.tokenize(before + 'x', 'rust').at(-1)?.at(-1);
-    if (/^(comment|string)/.test(token?.type)) return;
-
-    const after = model.getLineContent(lineNumber).slice(range.endColumn - 1);
-    const nameOnly = /\buse\s+[^;]*$/.test(before) || /^\s*\(/.test(after);
-    const suggestions = candidates(before).map(({ label, kind }) => {
-      const name = label.split('(')[0];
-      let insertText = nameOnly ? name : label.replace('…', '$0');
-      if (after.startsWith('!') && name.endsWith('!')) insertText = name.slice(0, -1);
-      return {
-        label, kind, range, filterText: name, insertText,
-        insertTextRules: languages.CompletionItemInsertTextRule.InsertAsSnippet,
-      };
+async function post(body, token) {
+  if (!enabled || token?.isCancellationRequested) return;
+  const controller = new AbortController();
+  const cancel = token?.onCancellationRequested(() => controller.abort());
+  try {
+    const response = await fetch('/analysis', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal: controller.signal,
     });
-    return { suggestions };
+    if (!response.ok) throw new Error(await response.text());
+    return await response.json();
+  } catch (error) {
+    if (enabled && error.name !== 'AbortError' && !retry) {
+      showStatus('Reconnecting…', 'Rust analysis unavailable. Retrying in a few seconds.');
+      ready = undefined;
+      retry = setTimeout(() => {
+        retry = undefined;
+        if (enabled) prepare();
+      }, 5000);
+    }
+  } finally {
+    cancel?.dispose();
+  }
+}
+
+// A shared link is never sent to the language server until Run is pressed.
+async function query(feature, model, position, token, completion) {
+  if (!enabled || !allowed.has(model) || !ready) return;
+  const version = model.getVersionId();
+  const session = generation;
+  const current = () => enabled && session === generation && !token?.isCancellationRequested && !model.isDisposed();
+  const code = model.getValue();
+  if (!await ready || !current()) return;
+  const result = await post({
+    feature, code, completion,
+    line: position && position.lineNumber - 1, character: position && position.column - 1,
+  }, token);
+  // Monaco filters a pending completion list as more letters are typed. Its
+  // cancellation token tells us when that suggestion session has actually ended.
+  if (current() && (feature === 'completion' || model.getVersionId() === version)) return result;
+}
+
+// LSP and Monaco both use UTF-16 columns. LSP positions are zero-based.
+function range({ start, end }) {
+  return new Range(start.line + 1, start.character + 1, end.line + 1, end.character + 1);
+}
+
+function markdown(content) {
+  if (!content) return;
+  const value = typeof content === 'string' ? content : content.value;
+  // Rustdoc can include user comments. Do not load embedded images or enable commands.
+  return { value: value.replace(/!\[/g, '\\!['), isTrusted: false, supportHtml: false };
+}
+
+const hover = {
+  async provideHover(model, position, token) {
+    const result = await query('hover', model, position, token);
+    if (!result?.contents) return;
+    return { contents: [markdown(result.contents)], range: result.range && range(result.range) };
   },
 };
+
+const signatureHelp = {
+  signatureHelpTriggerCharacters: ['(', ','],
+  signatureHelpRetriggerCharacters: [')'],
+  async provideSignatureHelp(model, position, token) {
+    const result = await query('signatureHelp', model, position, token);
+    if (!result?.signatures.length) return;
+    for (const signature of result.signatures) {
+      signature.documentation = markdown(signature.documentation);
+      for (const param of signature.parameters ?? []) param.documentation = markdown(param.documentation);
+    }
+    return { value: result, dispose() {} };
+  },
+};
+
+const definition = {
+  async provideDefinition(model, position, token) {
+    const result = await query('definition', model, position, token);
+    if (result) return { uri: model.uri, range: range(result) };
+  },
+};
+
+// LSP CompletionItemKind uses different numeric values from Monaco.
+const kinds = ('_ Text Method Function Constructor Field Variable Class Interface Module Property Unit ' +
+  'Value Enum Keyword Snippet Color File Reference Folder EnumMember Constant Struct Event Operator TypeParameter')
+  .split(' ').map(name => languages.CompletionItemKind[name]);
+
+function details(item) {
+  return {
+    detail: item.detail ?? item.labelDetails?.description,
+    documentation: markdown(item.documentation),
+    additionalTextEdits: item.additionalTextEdits?.map(edit => ({ range: range(edit.range), text: edit.newText })),
+  };
+}
+
+const completions = {
+  triggerCharacters: ['.', ':'],
+  async provideCompletionItems(model, position, context, token) {
+    if (context.triggerCharacter === ':' &&
+        !model.getLineContent(position.lineNumber).slice(0, position.column - 1).endsWith('::')) return;
+    const version = model.getVersionId();
+    const word = model.getWordUntilPosition(position);
+    const fallback = new Range(position.lineNumber, word.startColumn, position.lineNumber, position.column);
+    const result = await query('completion', model, position, token);
+    if (!result) return;
+    const suggestions = result.items.map(item => {
+      const insertText = item.textEdit?.newText ?? item.insertText ?? item.label;
+      return {
+        label: { label: item.label, ...item.labelDetails },
+        kind: kinds[item.kind] ?? languages.CompletionItemKind.Text,
+        sortText: item.sortText, filterText: item.filterText,
+        range: item.textEdit ? range(item.textEdit.range) : fallback,
+        insertText, insertTextRules: item.insertTextFormat === 2 ? languages.CompletionItemInsertTextRule.InsertAsSnippet : 0,
+        command: insertText.includes('($0)') ? { id: 'editor.action.triggerParameterHints', title: 'Show parameters' } : undefined,
+        resolve: item.data && { model, position, version, key: item.data },
+        ...details(item),
+      };
+    });
+    return { suggestions, incomplete: result.isIncomplete };
+  },
+  async resolveCompletionItem(item, token) {
+    if (!item.resolve) return item;
+    const { model, position, version, key } = item.resolve;
+    if (model.isDisposed() || model.getVersionId() !== version) return item;
+    const result = await query('resolve', model, position, token, key);
+    if (result) Object.assign(item, details(result));
+    return item;
+  },
+};
+
+const severity = [null, MarkerSeverity.Error, MarkerSeverity.Warning, MarkerSeverity.Info, MarkerSeverity.Hint];
+function check(model) {
+  clearTimeout(timer);
+  if (!model || !allowed.has(model)) return;
+  editorApi.setModelMarkers(model, 'rust-analyzer', []);
+  if (!enabled) return;
+  timer = setTimeout(async () => {
+    const result = await query('diagnostic', model);
+    if (!result) return;
+    const markers = result.items.map(item => ({
+      ...range(item.range), source: 'rust-analyzer', message: item.message,
+      severity: severity[item.severity] ?? MarkerSeverity.Info,
+    }));
+    editorApi.setModelMarkers(model, 'rust-analyzer', markers);
+  }, 350);
+}
+
+function prepare() {
+  const session = ++generation;
+  showStatus('Indexing Rust…', 'Loading rust-analyzer and Vello dependencies');
+  ready = post({ feature: 'prepare' }).then(result => {
+    if (!enabled || session !== generation) return false;
+    if (result?.ready) {
+      showStatus('rust-analyzer', 'Edits are sent to the Rust analyzer while you type. Click to pause. Vello ' + revision.slice(0, 8));
+    }
+    return result?.ready;
+  });
+}
+
+export function installAnalyzer(editor) {
+  languages.registerHoverProvider('rust', hover);
+  languages.registerCompletionItemProvider('rust', completions);
+  languages.registerSignatureHelpProvider('rust', signatureHelp);
+  languages.registerDefinitionProvider('rust', definition);
+  editor.onDidChangeModelContent(() => check(editor.getModel()));
+  editor.onDidChangeModel(() => check(editor.getModel()));
+
+  status.onclick = () => {
+    enabled = !enabled;
+    status.setAttribute('aria-pressed', String(enabled));
+    clearTimeout(retry);
+    retry = undefined;
+    generation++;
+    if (!enabled) {
+      ready = undefined;
+      showStatus('Analysis off', 'Click to send edits to rust-analyzer for IntelliSense');
+    } else if (revision) {
+      prepare();
+    } else {
+      showStatus('Rust 2024', 'Press Run to start Rust analysis');
+    }
+    check(editor.getModel());
+  };
+
+  return (model, nextRevision) => {
+    allowed.add(model);
+    const changed = revision !== nextRevision;
+    revision = nextRevision;
+    if (enabled && (changed || !ready && !retry)) prepare();
+    check(model);
+  };
+}
