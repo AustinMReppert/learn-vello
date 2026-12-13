@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Draw text with Vello GPU and experiment with fonts, glyph spacing and color in a live Rust example.">
+  <title>Draw text · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article>
+      <h1>Draw text</h1>
+      <p class="lead">Change <code>Hello, Vello!</code> to your name. The preview updates when you pause typing. Use the steps below to explore how Vello draws each letter.</p>
+
+      <div class="lesson">
+        <div class="steps" role="group" aria-label="Text walkthrough">
+          <button aria-pressed="true" aria-controls="font" data-code="let text =">1. Font</button>
+          <button aria-pressed="false" aria-controls="spacing" data-code="x +=">2. Spacing</button>
+          <button aria-pressed="false" aria-controls="ink" data-code="let ink =">3. Paint</button>
+        </div>
+        <div aria-live="polite">
+          <p id="font">A glyph is the shape a font draws for a letter or symbol. We load the bundled Roboto font once with <code>LazyLock</code>. Its character map tells us which glyph to use for each character in this example.</p>
+          <p id="spacing" hidden>After each glyph, <code>advance_width</code> tells us how far to move right. Add <code> + size * 0.05</code> before the semicolon on the highlighted line to spread the letters apart.</p>
+          <p id="ink" hidden>The whole line shares one paint. Try <code>Color::from_rgb8(0, 130, 110)</code> for teal. The call to <code>fill_glyphs</code> fills every glyph with that color.</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Live example</strong>
+      </div>
+      <div class="workspace" data-example="text" data-title="Text"></div>
+
+      <section class="prose">
+        <h2>How the letters line up</h2>
+        <p>Each glyph has an ID and a position. The example places them on a shared baseline at <code>y = 0</code>. The final value of <code>x</code> gives the line width. <code>Affine::translate</code> moves the entire line into the middle of the canvas.</p>
+        <p>For text, add <code>resources: &amp;mut Resources</code> as the second argument to <code>draw</code>. The playground supplies these resources for the renderer. Pass them to <code>scene.glyph_run</code> to prepare a group of glyphs that share a font, color and transform.</p>
+        <h2>When to use text shaping</h2>
+        <p>This example handles a single line of simple Latin text. Some letters change shape next to a neighbor, and a pair like <code>fi</code> can share one glyph. For ligatures, joined scripts or right-to-left text, use a layout library such as <a href="https://github.com/linebender/parley">Parley</a> to choose and position glyphs before sending them to Vello.</p>
+      </section>
+      <a class="next" href="/">Open the playground <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

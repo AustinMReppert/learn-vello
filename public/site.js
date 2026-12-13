@@ -33,17 +33,12 @@ if (docs) {
     <a href="/docs/">Overview</a>
     <a href="/docs/getting-started.html">Getting started</a>
     <a href="/docs/orbit.html">Draw an orbit</a>
-    <a href="/docs/#text">Text</a>`;
+    <a href="/docs/text.html">Text</a>`;
 
   const path = location.pathname.replace(/index\.html$/, '');
-  const links = [...nav.querySelectorAll('a')].filter(link => link.pathname === path);
-  function markCurrentLink() {
-    const current = links.find(link => link.hash === location.hash) ?? links.find(link => !link.hash);
-    nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
-    current?.setAttribute('aria-current', current.hash ? 'location' : 'page');
-  }
-  markCurrentLink();
-  window.addEventListener('hashchange', markCurrentLink);
+  if (path === '/docs/' && location.hash === '#text') location.replace('/docs/text.html');
+  const current = [...nav.querySelectorAll('a')].find(link => link.pathname === path);
+  current?.setAttribute('aria-current', 'page');
 }
 
 const theme = document.querySelector('#theme');

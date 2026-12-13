@@ -33,7 +33,10 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS https://learn-vello.com/ | grep -F 'Vello GPU Playground' >/dev/null
-          curl -fsS https://learn-vello.com/docs/ | grep -F 'id="text"' >/dev/null
+          curl -fsS https://learn-vello.com/docs/ | grep -F 'class="docs-nav"' >/dev/null
+          curl -fsS https://learn-vello.com/docs/getting-started.html | grep -F 'data-example="circle"' >/dev/null
+          curl -fsS https://learn-vello.com/docs/orbit.html | grep -F 'data-example="orbit"' >/dev/null
+          curl -fsS https://learn-vello.com/docs/text.html | grep -F 'data-example="text"' >/dev/null
           curl -fsS https://learn-vello.com/examples/orbit.rs |
             jq -Rs '{code: .}' |
             curl -fsS --max-time 90 -H 'Content-Type: application/json' --data-binary @- https://learn-vello.com/compile |

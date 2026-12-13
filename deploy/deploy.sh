@@ -101,7 +101,9 @@ for example in orbit circle sunset text; do
         curl -fsS --max-time 90 -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:5001/compile |
         jq -e '.success and (.code | contains("export class Preview"))' >/dev/null
 done
-curl -fsS --max-time 15 https://learn-vello.com/docs/ | grep -F 'id="text"' >/dev/null
+# site.js populates the sidebar after the browser loads the page.
+curl -fsS --max-time 15 https://learn-vello.com/docs/ | grep -F 'class="docs-nav"' >/dev/null
+curl -fsS --max-time 15 https://learn-vello.com/docs/text.html | grep -F 'data-example="text"' >/dev/null
 echo "$sha" > public/version.txt
 echo "Deployed $sha"
 

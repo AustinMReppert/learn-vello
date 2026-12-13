@@ -1,6 +1,6 @@
 # Vello GPU Playground
 
-[Playground](https://learn-vello.com/) · [Docs](https://learn-vello.com/docs/) · [Draw text](https://learn-vello.com/docs/#text)
+[Playground](https://learn-vello.com/) · [Docs](https://learn-vello.com/docs/) · [Draw text](https://learn-vello.com/docs/text.html)
 
 This playground is not an official Linebender project.
 
@@ -74,7 +74,7 @@ pub fn draw(scene: &mut Scene) {
 
 The [renderer](compiler/base/src/main.rs) resets a scene sized in device pixels and calls `draw` when the preview starts or resizes. It reuses the WebGL2 context and GPU resources. Each successful rebuild loads a new sandboxed preview. Open **Console** for compiler and renderer errors.
 
-To draw text, take a second argument, `resources: &mut vello_gpu::Resources`. The [Text example](public/examples/text.rs) uses Skrifa to position simple Latin glyphs in Roboto and fills them with `scene.glyph_run`. See the [editable walkthrough](http://127.0.0.1:5001/docs/#text) for details.
+To draw text, take a second argument, `resources: &mut vello_gpu::Resources`. The [Text example](public/examples/text.rs) uses Skrifa to position simple Latin glyphs in Roboto and fills them with `scene.glyph_run`. See the [editable walkthrough](http://127.0.0.1:5001/docs/text.html) for details.
 
 The [Axum server](ui/src) accepts `POST /compile` with one JSON field, `code`. The source becomes `src/scene.rs` alongside the fixed entry point and [manifest](compiler/base/Cargo.toml). The Docker backend uses the Rust Playground coordinator and worker with network access disabled during compilation.
 
