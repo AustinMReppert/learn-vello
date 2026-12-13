@@ -28,6 +28,8 @@ document.querySelector('.site-header').innerHTML = `
   </nav>`;
 
 if (docs) {
+  if (document.querySelector('pre code.language-rust')) import('/vendor/prism-rust.js');
+
   const nav = document.querySelector('.docs-nav');
   nav.innerHTML = `
     <a href="/docs/">Overview</a>

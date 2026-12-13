@@ -65,6 +65,12 @@ article > h1 { margin: 0 0 12px; font-size: clamp(30px, 3.1vw, 42px); letter-spa
   font: 14px/1.6 var(--mono);
   white-space: pre-wrap;
 }
+pre .token.comment { color: var(--muted); }
+pre .token:is(.function, .macro) { color: var(--link); }
+pre .token:is(.class-name, .namespace) { color: light-dark(#006b65, #66d9cb); }
+pre .token:is(.number, .constant, .boolean) { color: light-dark(#914500, #ffbc85); }
+pre .token:is(.keyword, .operator, .attribute) { color: light-dark(#a2234b, #ff91b6); }
+pre .token:is(.string, .char) { color: light-dark(#216627, #a3d995); }
 .guides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 30px; }
 .guides a {
   padding: 24px;

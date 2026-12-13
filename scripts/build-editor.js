@@ -26,3 +26,17 @@ await build({
 for (const file of ['LICENSE', 'ThirdPartyNotices.txt']) {
   await copyFile('node_modules/monaco-editor/' + file, out + '/' + file);
 }
+
+// Static Rust snippets only need the highlighter and its Rust grammar.
+await build({
+  ...options,
+  stdin: {
+    resolveDir: process.cwd(),
+    contents: `
+      import 'prismjs/components/prism-core';
+      import 'prismjs/components/prism-rust';
+    `,
+  },
+  outfile: out + '/prism-rust.js',
+});
+await copyFile('node_modules/prismjs/LICENSE', out + '/prism-LICENSE.txt');

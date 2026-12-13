@@ -6,9 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Scene · Vello GPU Docs</title>
   <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
   <link rel="stylesheet" href="/style.css?v=3">
   <link rel="stylesheet" href="/docs/docs.css">
   <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
 </head>
 <body class="docs">
   <header class="site-header"></header>
@@ -17,17 +19,27 @@
     <article>
       <h1>Scene</h1>
       <p class="lead">
-        A scene records drawing commands along with its dimensions, the current brush color and any transforms.
-        This command fills a 100 × 100 rectangle.
+        A scene records drawing commands along with its dimensions. It can be created with <code>Scene::new(width, height)</code>.
+        The scene origin is at the top left.
+        Increasing x moves right and increasing y moves down.
+        Most scene APIs push draw commands to the scene. <code>Scene::fill</code> and <code>Scene::stroke</code> are show bellow as a common example.
+        The Kurbo crate is used to for representing 2D shapes.
+        Scenes will panic if you use the draw commands incorrectly, so be sure to read the docs.
       </p>
-      <div class="prose">
-        <pre><code class="language-rust">scene.fill_rect(&amp;Rect::new(0.0, 0.0, 100.0, 100.0));</code></pre>
+
+      <div class="toolbar">
+        <strong class="live">Live example</strong>
       </div>
-      <p>
-        Scenes can be reused or appended to at any time.
-        However, it is not possible to modify any commands within the scene without a full reset.
-        Scene::reset or Scene::reset_with will clear all draw commands while letting you reuse previous allocations for future drawing.
-      </p>
+      <div class="workspace" data-example="scene" data-title="Scene"></div>
+
+      <section class="prose">
+        <h2>Reusing and Resetting a Scene</h2>
+        <p>
+          Scenes can be reused or appended to at any time.
+          However, it is not possible to modify any commands within the scene without a full reset.
+          <code>Scene::reset</code> or <code>Scene::reset_with</code> will clear all draw commands while letting you reuse previous allocations for future drawing.
+        </p>
+      </section>
     </article>
   </main>
 </body>
