@@ -16,7 +16,18 @@
     <nav class="docs-nav" aria-label="Documentation"></nav>
     <article>
       <h1>Scene</h1>
-      <p class="lead">todo</p>
+      <p class="lead">
+        A scene records drawing commands along with its dimensions, the current brush color and any transforms.
+        This command fills a 100 × 100 rectangle.
+      </p>
+      <div class="prose">
+        <pre><code class="language-rust">scene.fill_rect(&amp;Rect::new(0.0, 0.0, 100.0, 100.0));</code></pre>
+      </div>
+      <p>
+        Scenes can be reused or appended to at any time.
+        However, it is not possible to modify any commands within the scene without a full reset.
+        Scene::reset or Scene::reset_with will clear all draw commands while letting you reuse previous allocations for future drawing.
+      </p>
     </article>
   </main>
 </body>
