@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Style a Vello GPU stroke using line width, caps, joins, miter limits, dash patterns and offsets.">
+  <title>Strokes · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Strokes</h1>
+      <p class="lead">A <code>Stroke</code> defines the outline style for a path or a run of glyphs.</p>
+      <div class="prose">
+        <p>Create it with <code>vello_gpu::kurbo::Stroke::new(width)</code> and borrow it in <a href="scene/stroke.html"><code>StrokeDraw::new(shape, &amp;stroke, paint)</code></a> or <a href="scene/glyph_run.html#stroke"><code>stroke_glyphs</code></a>. The same style can be reused with different shapes and paints.</p>
+        <div class="topics"><a href="#width">Width</a><a href="#caps">Caps</a><a href="#joins">Joins and miter limits</a><a href="#dashes">Dashes</a><a href="#transforms">Scaling</a></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Strokes example">
+            <option value="strokes/width">Width</option>
+            <option value="scene/caps">Caps</option>
+            <option value="scene/joins">Joins</option>
+            <option value="scene/dashes">Dashes</option>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="strokes/width" data-title="Strokes"></div>
+
+      <div class="prose">
+        <h2 id="width">Stroke width</h2>
+        <p>Width is measured in the path’s local units. The outline extends half the width on each side of the centerline. A width of <code>8.0</code> extends 4 units outside a rectangle and 4 units inside it.</p>
+        <p><code>Stroke::default()</code> uses a width of <code>1.0</code>. <code>Stroke::new(width)</code> sets the width and keeps the other defaults, including round caps, round joins and a solid line. A <a href="paint.html">paint</a> supplies the color, gradient or image.</p>
+
+        <h2 id="caps">End caps</h2>
+        <p><code>.with_caps(cap)</code> sets both ends of each open subpath. <code>.with_start_cap(cap)</code> and <code>.with_end_cap(cap)</code> set them independently. Caps also apply to the ends of individual dashes.</p>
+        <dl>
+          <dt><code>Cap::Butt</code></dt><dd>A flat edge at the endpoint.</dd>
+          <dt><code>Cap::Square</code></dt><dd>A flat edge that extends half the stroke width past the endpoint.</dd>
+          <dt><code>Cap::Round</code></dt><dd>A semicircle with a radius of half the stroke width. This is the default.</dd>
+        </dl>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Cap;
+
+let stroke = Stroke::new(12.0)
+    .with_start_cap(Cap::Butt)
+    .with_end_cap(Cap::Round);</code></pre>
+
+        <h2 id="joins">Joins and miter limits</h2>
+        <p><code>.with_join(join)</code> sets the corner between connected segments. <code>path.close_path()</code> joins the last segment to the first. Drawing a line back to the starting point leaves the subpath open and gives it two end caps.</p>
+        <dl>
+          <dt><code>Join::Round</code></dt><dd>Connects the outside edges with a circular arc. This is the default.</dd>
+          <dt><code>Join::Bevel</code></dt><dd>Connects the outside edges with a straight line.</dd>
+          <dt><code>Join::Miter</code></dt><dd>Extends the outside edges to their intersection. Sharp corners fall back to a bevel when the miter reaches the limit.</dd>
+        </dl>
+        <p><code>.with_miter_limit(limit)</code> sets the maximum ratio of the distance from the corner to the miter tip to half the stroke width. The default is <code>4.0</code>.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Join;
+
+let stroke = Stroke::new(16.0)
+    .with_join(Join::Miter)
+    .with_miter_limit(4.0);</code></pre>
+
+        <h2 id="dashes">Dash pattern and offset</h2>
+        <p><code>.with_dashes(offset, pattern)</code> alternates painted and unpainted lengths along the path. An empty pattern gives a solid stroke. Use positive, finite lengths. An odd-length pattern repeats twice to form an even-length cycle.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Cap;
+
+let stroke = Stroke::new(12.0)
+    .with_caps(Cap::Butt)
+    .with_dashes(6.0, [24.0, 12.0]);</code></pre>
+        <p>The pattern above paints 24 units and skips 12. The offset starts 6 units into the first dash, leaving 18 visible units. The pattern restarts on each subpath. Square and round caps extend into the gaps.</p>
+
+        <h2 id="transforms">Scaling a stroke</h2>
+        <p>Vello GPU expands a stroke into an outline and fills it with the nonzero rule. It converts a <code>Rect</code> to a path before stroking it, so a stroked rectangle bypasses the <a href="performance.html#fast-paths">rectangle fill fast paths</a>.</p>
+        <p><code>StrokeDraw::with_transform</code> transforms the outline, including line width and dashes. To scale the centerline while keeping the stroke width fixed, transform the path before passing it to <code>StrokeDraw::new</code>.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Affine;
+
+let path = Line::new((20.0, 50.0), (120.0, 50.0)).to_path(0.1);
+let stroke = Stroke::new(4.0);
+let scaled_path = Affine::scale(2.0) * &amp;path;
+scene.stroke(StrokeDraw::new(&amp;scaled_path, &amp;stroke, color));</code></pre>
+        <p>For edge coverage, see <a href="performance.html#antialiasing">Antialiasing</a>. The <a href="https://docs.rs/kurbo/0.13.1/kurbo/struct.Stroke.html">Kurbo stroke reference</a> lists all style fields and methods.</p>
+      </div>
+      <a class="next" href="images.html">Next · Images <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

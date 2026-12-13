@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Position shapes in Vello GPU with Kurbo affine transformations. Translate, rotate, scale, skew and combine transforms.">
+  <title>Transforms · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Transforms</h1>
+      <p class="lead">An <code>Affine</code> maps points from a shape’s local coordinates into the scene.</p>
+      <div class="prose">
+        <p>Import <code>vello_gpu::kurbo::Affine</code> and pass the transform to <code>.with_transform(transform)</code> on a <a href="scene/fill.html">fill</a> or <a href="scene/stroke.html">stroke</a>. Each draw starts with <code>Affine::IDENTITY</code>.</p>
+        <p>The outline marks the original bounds in the translation, rotation, scale and skew examples. The fill uses the draw transform.</p>
+        <div class="topics"><a href="#coordinates">Coordinates</a><a href="#operations">Operations</a><a href="#composition">Composition</a><a href="#spaces">Draw and paint</a><a href="#inverse">Inverse</a></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Transforms example">
+            <option value="transforms/rotation">Rotation</option>
+            <option value="transforms/translation">Translation</option>
+            <option value="transforms/scale">Scale</option>
+            <option value="transforms/skew">Skew</option>
+            <option value="scene/transform">Composition</option>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="transforms/rotation" data-title="Transforms"></div>
+
+      <div class="prose">
+        <h2 id="coordinates">Coordinate systems</h2>
+        <p>Local coordinates describe a shape before the draw transform. Scene coordinates start at the top-left corner, with positive x pointing right and positive y pointing down. The preview sizes its scene in device pixels, so a scene unit can appear smaller than a CSS pixel on a high-density display.</p>
+        <p>Kurbo represents points and transforms with <code>f64</code> coordinates. <code>scene.width()</code> and <code>scene.height()</code> return <code>u16</code>. Convert them before calculating a center or a scale.</p>
+        <pre><code class="language-rust">let cx = f64::from(scene.width()) / 2.0;
+let cy = f64::from(scene.height()) / 2.0;
+let rect = Rect::from_center_size((0.0, 0.0), (160.0, 80.0));
+let transform = Affine::translate((cx, cy));
+scene.fill(FillDraw::new(rect, color).with_transform(transform));</code></pre>
+
+        <h2 id="operations">Affine operations</h2>
+        <dl>
+          <dt>Translation</dt>
+          <dd><code>Affine::translate((dx, dy))</code> adds an offset to every point. Translating by <code>(20.0, -10.0)</code> moves a shape 20 units right and 10 up.</dd>
+          <dt>Rotation</dt>
+          <dd><code>Affine::rotate(angle)</code> rotates around the origin. Angles are in radians. Positive values rotate clockwise in the default scene. Use <code>Affine::rotate_about(angle, center)</code> to keep a chosen point fixed.</dd>
+          <dt>Scale</dt>
+          <dd><code>Affine::scale(factor)</code> scales both axes around the origin. <code>Affine::scale_non_uniform(sx, sy)</code> sets a factor per axis. A negative factor reflects that axis. <code>Affine::scale_about(factor, center)</code> fixes the center point.</dd>
+          <dt>Skew</dt>
+          <dd><code>Affine::skew(kx, ky)</code> uses shear factors. The new x is <code>x + kx * y</code> and the new y is <code>y + ky * x</code>. A horizontal shear by an angle uses <code>Affine::skew(angle.tan(), 0.0)</code>.</dd>
+        </dl>
+
+        <h2 id="composition">Composition order</h2>
+        <p>Multiplication applies the rightmost transform first. Scaling the point <code>(10, 5)</code> by two and translating by <code>(40, 20)</code> gives <code>(60, 30)</code>. Reversing the order gives <code>(100, 50)</code> because the translation is scaled too.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Point;
+
+let scale = Affine::scale(2.0);
+let offset = Affine::translate((40.0, 20.0));
+let point = Point::new(10.0, 5.0);
+
+assert_eq!(offset * scale * point, Point::new(60.0, 30.0));
+assert_eq!(scale * offset * point, Point::new(100.0, 50.0));</code></pre>
+        <p>Kurbo also provides methods in application order. <code>scale.then_translate((40.0, 20.0).into())</code> is equivalent to <code>offset * scale</code>. The <code>pre_</code> methods insert an operation before the existing transform.</p>
+
+        <h2 id="spaces">Which transform applies?</h2>
+        <dl>
+          <dt>Draw</dt>
+          <dd><code>FillDraw</code> and <code>StrokeDraw</code> transform the geometry and its paint together. Scaling a stroke also scales its width and dashes. To keep a <a href="strokes.html#transforms">fixed stroke width</a>, transform the path first.</dd>
+          <dt>Paint</dt>
+          <dd>The <a href="paint/paint-transforms.html">paint transform</a> positions a gradient or image inside the shape. Vello combines the two as <code>draw_transform * paint_transform</code>.</dd>
+          <dt>Clip</dt>
+          <dd>The transform on <a href="scene/push_clip.html"><code>push_clip</code></a> positions the clipping shape. Each draw inside the clip retains its own coordinates.</dd>
+          <dt>Layer</dt>
+          <dd>The transform on <a href="scene/push_layer.html"><code>push_layer</code></a> applies to the layer’s clip and filter. To move all draws in a group, compose each draw’s transform with the same parent transform.</dd>
+        </dl>
+
+        <h2 id="inverse">Mapping a point back to local coordinates</h2>
+        <p>For hit testing, convert the pointer to scene coordinates and multiply by the inverse of the draw transform. A transform with zero determinant, such as a scale of zero, has no inverse.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Point;
+
+let pointer = Point::new(120.0, 100.0);
+if transform.determinant() != 0.0 {
+    let local = transform.inverse() * pointer;
+    let inside = rect.contains(local);
+}</code></pre>
+        <p><a href="https://docs.rs/kurbo/0.13.1/kurbo/struct.Affine.html">Kurbo Affine reference</a></p>
+      </div>
+      <a class="next" href="paint.html">Next · Paint <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

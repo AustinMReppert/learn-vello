@@ -35,6 +35,20 @@ const EXAMPLES: &[&str] = &[
     include_str!("../../public/examples/pop_clip.rs"),
     include_str!("../../public/examples/push_layer.rs"),
     include_str!("../../public/examples/pop_layer.rs"),
+    include_str!("../../public/examples/transforms/rotation.rs"),
+    include_str!("../../public/examples/paint/basic.rs"),
+    include_str!("../../public/examples/paint/colors.rs"),
+    include_str!("../../public/examples/scene/gradient.rs"),
+    include_str!("../../public/examples/paint/radial.rs"),
+    include_str!("../../public/examples/paint/sweep.rs"),
+    include_str!("../../public/examples/paint/stops.rs"),
+    include_str!("../../public/examples/paint/extend.rs"),
+    include_str!("../../public/examples/paint/transform.rs"),
+    include_str!("../../public/examples/strokes/width.rs"),
+    include_str!("../../public/examples/images/pixmap.rs"),
+    include_str!("../../public/examples/compositing/opacity.rs"),
+    include_str!("../../public/examples/filters/blur.rs"),
+    include_str!("../../public/examples/performance/rectangles.rs"),
 ];
 
 // Only the published examples can occupy a slot. Never store a visitor's edits.

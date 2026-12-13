@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A sweep gradient assigns colors by angle around a center point.">
+  <title>Sweep gradients · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Sweep gradients</h1>
+      <p class="lead">A sweep gradient assigns colors by angle around a center point.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn new_sweep(
+    center: impl Into&lt;Point&gt;,
+    start_angle: f32,
+    end_angle: f32,
+) -&gt; Self</code></pre>
+        <p><code>Gradient::new_sweep</code> takes angles in radians, starting at the positive x-axis. Positive angles turn clockwise with the default scene coordinates. Vello GPU requires the <code>gradient_sweep</code> feature for this paint.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="paint/sweep" data-title="Sweep gradients"></div>
+
+      <div class="prose">
+        <h2 id="angles">Angles and stop positions</h2>
+        <p>For a full turn use <code>0.0</code> and <code>std::f32::consts::TAU</code>. The gradient starts to the right of the center. Offsets of <code>0.25</code>, <code>0.5</code> and <code>0.75</code> lie below, to the left and above the center, respectively. Matching first and last colors give the seam a continuous color.</p>
+        <p>For a partial turn, the <a href="extend-modes.html">extend mode</a> supplies colors outside the specified interval. The end angle must exceed the start angle. A reversed or zero-length interval falls back to the first stop’s color.</p>
+
+        <h2 id="rotation">Rotating a full sweep</h2>
+        <p>Use a <a href="paint-transforms.html">paint transform</a> to move the seam. A negative quarter turn around the center places the first stop at the top.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Affine;
+use vello_gpu::PaintRef;
+
+let angle = -std::f64::consts::FRAC_PI_2;
+let rotation = Affine::rotate_about(angle, center);
+let paint = PaintRef::from(&amp;gradient).with_transform(rotation);
+scene.fill(FillDraw::new(&amp;path, paint));</code></pre>
+        <details>
+          <summary>Feature requirement</summary>
+          <p>Drawing a sweep gradient without <code>gradient_sweep</code> enabled panics. <code>all_shader_features</code> includes it, and the playground enables it.</p>
+        </details>
+        <p><a href="https://docs.rs/peniko/0.6.1/peniko/struct.Gradient.html#method.new_sweep">Gradient::new_sweep</a></p>
+      </div>
+      <a class="next" href="gradient-stops.html">Next · Gradient stops <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

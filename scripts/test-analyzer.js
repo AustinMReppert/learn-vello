@@ -1,15 +1,18 @@
 // By default, exercise local or Docker mode on loopback. --live uses only
 // published examples and the synthetic scenes below.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const live = process.argv.includes('--live');
 const origin = live ? 'https://learn-vello.com' : 'http://127.0.0.1:5001';
 const headers = { Origin: origin, 'Content-Type': 'application/json' };
 const examples = {};
-for (const name of ['circle', 'orbit', 'sunset', 'text']) {
-  examples[name] = live ? await (await fetch(origin + '/examples/' + name + '.rs')).text()
-    : readFileSync(new URL('../public/examples/' + name + '.rs', import.meta.url), 'utf8');
+const directory = new URL('../public/examples/', import.meta.url);
+const files = live ? ['circle.rs', 'orbit.rs', 'sunset.rs', 'text.rs']
+  : readdirSync(directory, { recursive: true }).filter(file => file.endsWith('.rs'));
+for (const file of files) {
+  examples[file.slice(0, -3)] = live ? await (await fetch(origin + '/examples/' + file)).text()
+    : readFileSync(new URL(file, directory), 'utf8');
 }
 const post = (path, body) => fetch(origin + path, { method: 'POST', headers, body: JSON.stringify(body) });
 

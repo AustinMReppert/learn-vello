@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A solid color gives every covered pixel the same source color and opacity.">
+  <title>Colors · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Colors</h1>
+      <p class="lead">A solid color gives every covered pixel the same source color and opacity.</p>
+      <div class="prose">
+        <p><code>vello_gpu::peniko::Color</code> is an alias for <code>AlphaColor&lt;Srgb&gt;</code>. Its four components are red, green, blue and alpha. Supply the original RGB values even when the color is translucent.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="paint/colors" data-title="Colors"></div>
+
+      <div class="prose">
+        <h2 id="constructors">Creating a color</h2>
+        <dl>
+          <dt>RGB bytes</dt>
+          <dd><code>Color::from_rgb8(r, g, b)</code> accepts three <code>u8</code> values from 0 to 255 and sets alpha to fully opaque.</dd>
+          <dt>RGBA bytes</dt>
+          <dd><code>Color::from_rgba8(r, g, b, a)</code> takes a fourth byte for alpha. Zero is transparent and 255 is opaque.</dd>
+          <dt>Floating point</dt>
+          <dd><code>Color::new([r, g, b, a])</code> accepts four <code>f32</code> components. Standard sRGB values range from <code>0.0</code> to <code>1.0</code>.</dd>
+        </dl>
+
+        <h2 id="opacity">Setting and multiplying alpha</h2>
+        <p><code>.with_alpha(a)</code> replaces the existing alpha. <code>.multiply_alpha(factor)</code> scales it. Both return a new color and leave its RGB channels unchanged.</p>
+        <pre><code class="language-rust">let base = Color::new([0.2, 0.4, 0.9, 0.8]);
+let half = base.with_alpha(0.5);      // Alpha is 0.5
+let faded = base.multiply_alpha(0.5); // Alpha is 0.4
+scene.fill(FillDraw::new(left, half));
+scene.fill(FillDraw::new(right, faded));</code></pre>
+        <p>On a gradient these methods update every <a href="gradient-stops.html">color stop</a>. For a single opacity applied to several overlapping draws, use <a href="../compositing.html">layer opacity</a>.</p>
+        <p><a href="https://docs.rs/peniko/0.6.1/peniko/type.Color.html">Color</a></p>
+      </div>
+      <a class="next" href="linear-gradients.html">Next · Linear gradients <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

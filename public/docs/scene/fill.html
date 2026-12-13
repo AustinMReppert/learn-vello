@@ -22,9 +22,9 @@
       <p class="lead">Fills the interior of a rectangle or path.</p>
       <div class="prose">
         <pre><code class="language-rust">pub fn fill(&amp;mut self, draw: FillDraw&lt;'_&gt;)</code></pre>
-        <p><code>FillDraw::new(shape, paint)</code> takes a <a href="../shapes.html">shape</a> and a paint. Pass a color directly or borrow a gradient, image or <code>Paint</code>.</p>
+        <p><code>FillDraw::new(shape, paint)</code> takes a <a href="../shapes.html">shape</a> and a <a id="paint" href="../paint.html">paint</a>.</p>
         <p>The default fill rule is <code>Fill::NonZero</code>. Use <code>.with_fill_rule(Fill::EvenOdd)</code> to fill alternating contours of a compound path.</p>
-        <div class="topics"><a href="#fill-rules">Fill rules</a><a href="#paint">Paint</a><a href="#transforms">Transforms</a><a href="#fast-paths">Fast paths</a></div>
+        <div class="topics"><a href="#fill-rules">Fill rules</a><a id="transforms" href="../transforms.html">Transforms</a><a id="fast-paths" href="../performance.html#fast-paths">Fast paths</a><a href="../performance.html#antialiasing">Antialiasing</a></div>
       </div>
 
       <div class="toolbar">
@@ -32,8 +32,6 @@
           <select id="doc-example" aria-label="Example">
             <option value="fill">Basic fill</option>
             <option value="scene/fill_rule">Fill rule</option>
-            <option value="scene/gradient">Gradient</option>
-            <option value="scene/transform">Transform</option>
           </select>
           <svg><use href="#chevron"/></svg>
         </label>
@@ -53,44 +51,6 @@ path.extend(inner.path_elements(0.1));
 scene.fill(FillDraw::new(&amp;path, color).with_fill_rule(Fill::EvenOdd));</code></pre>
         <p>The rule applies to one draw at a time. Both contours must belong to the same path to form a hole.</p>
 
-        <h2 id="paint">Paint</h2>
-        <p><code>FillDraw</code> and <code>StrokeDraw</code> accept any paint that converts to <code>PaintRef</code>. Color and gradient types come from <code>vello_gpu::peniko</code>.</p>
-        <dl>
-          <dt>Solid color</dt>
-          <dd><code>Color::from_rgb8(r, g, b)</code> creates an opaque color. <code>Color::from_rgba8(r, g, b, a)</code> adds an alpha channel from 0 to 255.</dd>
-          <dt>Gradient</dt>
-          <dd>Use <code>Gradient::new_linear</code>, <code>new_radial</code>, <code>new_two_point_radial</code> or <code>new_sweep</code>. Set stops with <code>.with_stops(...)</code> and pass <code>&amp;gradient</code> to the draw.</dd>
-          <dt>Image</dt>
-          <dd><code>vello_gpu::Image</code> can use a pixmap or an external texture. Pass <code>&amp;image</code> to paint the shape. The image’s sampler controls filtering and how it extends beyond its bounds.</dd>
-          <dt>Paint</dt>
-          <dd><code>Paint::new_gradient(gradient)</code> owns the gradient. Use <code>.with_transform(affine)</code> to position it relative to the shape and <code>.with_blend_mode(mode)</code> to control compositing. Pass <code>&amp;paint</code> to reuse it.</dd>
-        </dl>
-        <pre><code class="language-rust">use vello_gpu::peniko::Gradient;
-
-let gradient = Gradient::new_linear((40.0, 40.0), (240.0, 160.0))
-    .with_stops([Color::from_rgb8(14, 189, 208), color]);
-scene.fill(FillDraw::new(rect, &amp;gradient));</code></pre>
-
-        <h2 id="transforms">Transforms and antialiasing</h2>
-        <p>The default transform is <code>Affine::IDENTITY</code>. A draw transform moves the geometry and its paint together. A paint transform acts first, in the shape’s local coordinates. Matrix multiplication applies the rightmost transform first.</p>
-        <pre><code class="language-rust">use vello_gpu::kurbo::Affine;
-
-let transform = Affine::translate((40.0, 40.0)) * Affine::scale(2.0);
-let draw = FillDraw::new(rect, color).with_transform(transform);
-scene.fill(draw);</code></pre>
-        <p>By default, edge pixels receive fractional coverage. <code>.with_aliasing_threshold(128)</code> makes the edge binary. Pixels with coverage of at least 128 out of 255 pass the test. This option also exists on <code>StrokeDraw</code> and <code>Clip</code>.</p>
-
-        <h2 id="fast-paths">Rectangle fast paths</h2>
-        <p>Vello GPU can process a rectangle directly when the draw receives a <code>Rect</code> or <code>&amp;Rect</code>, the transform preserves the axes and no aliasing threshold is set. Translation, scaling and fractional coordinates qualify. Gradients and images can use the same fast paths as solid colors.</p>
-        <dl>
-          <dt>Direct fill</dt>
-          <dd>With no clip or only an axis-aligned rectangular clip, Vello intersects the rectangle with the viewport and clip, then records the visible bounds directly.</dd>
-          <dt>Path clip</dt>
-          <dd>With a complex clip, Vello generates coverage for the rectangle directly and intersects it with the clip. This still avoids flattening the rectangle into line segments.</dd>
-          <dt>General path</dt>
-          <dd>Converting the rectangle to a path, setting an aliasing threshold or rotating the rectangle by 90° sends the draw through the general path pipeline. <a href="stroke.html#transforms">Strokes</a> always use paths.</dd>
-        </dl>
-        <p>The current <a href="https://github.com/linebender/vello/blob/main/vello_common/src/util.rs#L154-L170">transform check</a> tests the two off-diagonal coefficients of the affine matrix. Their absolute values must each be at most <a href="https://github.com/linebender/vello/blob/main/vello_common/src/math.rs#L34-L65"><code>1 / 4096</code></a>. This is an implementation detail of Vello GPU.</p>
         <details>
           <summary>Panics</summary>
           <p>Panics if the draw uses a mask or a destructive blend mode. Sweep gradients require <code>gradient_sweep</code> and extended image sampling requires <code>full_image_support</code>. Using either without its feature also panics.</p>

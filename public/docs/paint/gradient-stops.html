@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Each gradient stop pairs a color with a position along the gradient.">
+  <title>Gradient stops · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Gradient stops</h1>
+      <p class="lead">Each gradient stop pairs a color with a position along the gradient.</p>
+      <div class="prose">
+        <p><code>Gradient::with_stops</code> replaces the stop list. Pass an array of colors for even spacing or an array of <code>(offset, color)</code> pairs for explicit positions. All three gradient types share this API.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="paint/stops" data-title="Gradient stops"></div>
+
+      <div class="prose">
+        <h2 id="offsets">Stop positions</h2>
+        <p>Offsets are <code>f32</code> values from <code>0.0</code> to <code>1.0</code> in ascending order. A stop at <code>0.3</code> sits 30% of the way along the gradient. If the first or last stop falls inside the interval, Vello extends its color to the nearest endpoint.</p>
+        <pre><code class="language-rust">let axis = Gradient::new_linear((30.0, 0.0), (250.0, 0.0));
+let gradient = axis.with_stops([
+    (0.0, violet),
+    (0.5, teal),
+    (0.5, gold),
+    (1.0, violet),
+]);
+scene.fill(FillDraw::new(rect, &amp;gradient));</code></pre>
+        <p>Two different colors at the same offset create an abrupt transition. A gradient with one stop paints a solid color. An empty list produces black. Out-of-range or decreasing offsets cause Vello to use the first stop’s color.</p>
+
+        <h2 id="interpolation">Color interpolation</h2>
+        <dl>
+          <dt>Color space</dt>
+          <dd><code>.with_interpolation_cs(space)</code> takes a <code>vello_gpu::color::ColorSpaceTag</code>. The default is <code>Srgb</code>. <code>LinearSrgb</code> interpolates linear light values. <code>Oklab</code> interpolates lightness and two color axes.</dd>
+          <dt>Alpha</dt>
+          <dd><code>.with_interpolation_alpha_space(mode)</code> takes a <code>peniko::InterpolationAlphaSpace</code>. The default <code>Premultiplied</code> weights colors by opacity. With <code>Unpremultiplied</code>, even a fully transparent stop can influence the hue of intermediate colors.</dd>
+          <dt>Hue</dt>
+          <dd>For a cylindrical color space such as <code>Oklch</code>, <code>.with_hue_direction(direction)</code> selects the route around the hue circle. <code>HueDirection</code> supports <code>Shorter</code> by default, along with <code>Longer</code>, <code>Increasing</code> and <code>Decreasing</code>.</dd>
+        </dl>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_common/src/encode.rs#L242-L328">Gradient validation in Vello</a></p>
+      </div>
+      <a class="next" href="extend-modes.html">Next · Extend modes <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

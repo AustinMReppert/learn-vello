@@ -45,14 +45,14 @@
         <h2 id="builder">GlyphRunBuilder</h2>
         <dl>
           <dt>Size</dt><dd><code>.font_size(size)</code> takes the size in pixels per em.</dd>
-          <dt>Paint</dt><dd>The run shares a <a href="fill.html#paint">paint</a>. Pass a color, a borrowed gradient or image, or a <code>PaintRef</code>.</dd>
+          <dt>Paint</dt><dd>The run shares a <a href="../paint.html">paint</a>. Pass a color, a borrowed gradient or image, or a <code>PaintRef</code>.</dd>
           <dt>Transforms</dt><dd>The <code>transform</code> argument positions the whole run. <code>.glyph_transform(affine)</code> applies a local transform to each glyph, for example a horizontal skew for synthetic italics.</dd>
           <dt>Hinting</dt><dd><code>.hint(false)</code> disables vertical hinting. Hinting defaults to enabled and requires uniform scale with no vertical skew or rotation.</dd>
           <dt>Variable fonts</dt><dd><code>.normalized_coords(&amp;coords)</code> supplies normalized variation coordinates for the face.</dd>
         </dl>
 
         <h2 id="stroke">Stroking glyphs</h2>
-        <p>Both rendering methods consume the builder. To fill and outline the same glyphs, create a separate run for each pass. The outline uses the same <a href="stroke.html">stroke settings</a> as a path.</p>
+        <p>Both rendering methods consume the builder. To fill and outline the same glyphs, create a separate run for each pass. The outline uses the same <a href="../strokes.html">stroke settings</a> as a path.</p>
         <pre><code class="language-rust">use vello_gpu::kurbo::Stroke;
 
 let stroke = Stroke::new(2.0);

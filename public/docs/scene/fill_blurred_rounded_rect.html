@@ -41,7 +41,7 @@
         </dl>
 
         <h2 id="fast-paths">Bounds and fast paths</h2>
-        <p>Vello extends the bounds by <code>3 * std_dev</code> on each side before applying the draw transform. These bounds use the <a href="fill.html#fast-paths">rectangle fast paths</a> when eligible. A blur of <code>8.0</code> adds 24 units on every side.</p>
+        <p>Vello extends the bounds by <code>3 * std_dev</code> on each side before applying the draw transform. These bounds use the <a href="../performance.html#fast-paths">rectangle fast paths</a> when eligible. A blur of <code>8.0</code> adds 24 units on every side.</p>
         <p><code>.with_path(&amp;path)</code> fills the supplied path using the blurred rectangle’s coverage. This uses the general path pipeline and supports <code>.with_fill_rule(rule)</code>. The draw’s <code>.with_transform(affine)</code> transforms the path and the blurred rectangle together.</p>
 
         <h2 id="inset">Inset shadows</h2>

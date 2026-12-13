@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A paint combines a solid color, gradient or image with a transform and a blend mode.">
+  <title>Paint · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Paint</h1>
+      <p class="lead">A paint combines a solid color, gradient or image with a transform and a blend mode.</p>
+      <div class="prose">
+        <p><code>FillDraw::new</code>, <code>StrokeDraw::new</code> and <code>Scene::glyph_run</code> take a paint argument that converts to <code>PaintRef</code>. Pass a color directly or borrow a gradient, image or <code>Paint</code>.</p>
+        <p>An owned <code>Paint</code> lets multiple draw calls reuse the same brush and settings.</p>
+        <div class="topics"><a href="#brushes">Brushes</a><a href="#ownership">Paint and PaintRef</a><a href="#options">Transforms and blending</a></div>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="paint/basic" data-title="Paint"></div>
+
+      <div class="prose">
+        <h2 id="brushes">Brushes</h2>
+        <dl>
+          <dt><a href="paint/colors.html">Colors</a></dt>
+          <dd><code>Paint::new_color(color)</code> uses the same color throughout the shape. Alpha controls its opacity.</dd>
+          <dt>Gradients</dt>
+          <dd><code>Paint::new_gradient(gradient)</code> owns a <a href="paint/linear-gradients.html">linear</a>, <a href="paint/radial-gradients.html">radial</a> or <a href="paint/sweep-gradients.html">sweep</a> gradient. <a href="paint/gradient-stops.html">Stops</a> define its colors and <a href="paint/extend-modes.html">extend modes</a> define how it repeats.</dd>
+          <dt><a href="images.html">Images</a></dt>
+          <dd><code>Paint::new_image(image)</code> owns an image brush. The image source supplies the pixels and the sampler controls filtering and extension.</dd>
+        </dl>
+
+        <h2 id="ownership">Paint and PaintRef</h2>
+        <p><code>Paint</code> owns its brush. Passing <code>&amp;paint</code> borrows it for the draw. <code>PaintRef</code> stores a solid color by value or borrows the underlying gradient or image data. It can carry its own transform and blend mode.</p>
+        <pre><code class="language-rust">use vello_gpu::PaintRef;
+
+let fill = PaintRef::from(&amp;paint);
+scene.fill(FillDraw::new(top, fill));
+scene.stroke(StrokeDraw::new(bottom, &amp;stroke, fill));</code></pre>
+
+        <h2 id="options">Transforms and blending</h2>
+        <p>Both types start with the identity transform and normal source-over blending. <a href="paint/paint-transforms.html"><code>.with_transform(affine)</code></a> positions the brush relative to the shape. <code>.with_blend_mode(mode)</code> controls how a draw combines with its backdrop.</p>
+        <p>Destructive blend modes can panic on individual draws. Apply them to a <a href="compositing.html">layer</a> instead.</p>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_common/src/paint.rs#L307-L545">Paint and PaintRef</a></p>
+      </div>
+      <a class="next" href="paint/colors.html">Next · Colors <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

@@ -42,7 +42,7 @@ scene.pop_clip();
 scene.pop_layer();
 
 scene.fill(FillDraw::new(b, color));</code></pre>
-        <p>An outer layer still applies its settings when it closes. With two nested layers at 50% opacity and normal source-over blending, an opaque shape in the inner layer contributes 25% opacity over a transparent background.</p>
+        <p>See <a href="../compositing.html#nesting">nested layers</a> for how the outer group affects the result.</p>
         <details>
           <summary>Panics</summary>
           <p>Panics if there is no open layer or if a clip pushed inside the layer is still active. Call <a href="pop_clip.html"><code>scene.pop_clip()</code></a> for each such clip before closing the layer.</p>

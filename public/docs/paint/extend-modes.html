@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The extend mode determines which colors appear outside the gradient’s start and end positions.">
+  <title>Extend modes · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Extend modes</h1>
+      <p class="lead">The extend mode determines which colors appear outside the gradient’s start and end positions.</p>
+      <div class="prose">
+        <p><code>Gradient::with_extend(mode)</code> takes a <code>vello_gpu::peniko::Extend</code> value. The gradient in each row runs from <code>x = 80</code> to <code>x = 136</code>. The rows show <code>Pad</code>, <code>Repeat</code> and <code>Reflect</code> in order.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="paint/extend" data-title="Extend modes"></div>
+
+      <div class="prose">
+        <h2 id="modes">Extend</h2>
+        <dl>
+          <dt><code>Extend::Pad</code></dt>
+          <dd>The default. Positions before the start use the first color. Positions past the end use the last color.</dd>
+          <dt><code>Extend::Repeat</code></dt>
+          <dd>Each interval starts again at the first color. Position <code>1.25</code> uses the color at <code>0.25</code>. Different endpoint colors create a visible edge between repeats.</dd>
+          <dt><code>Extend::Reflect</code></dt>
+          <dd>Every other interval reverses direction. Position <code>1.25</code> uses the color at <code>0.75</code>. Neighboring intervals meet at the same color.</dd>
+        </dl>
+
+        <h2 id="period">Repeat distance</h2>
+        <p>For a linear gradient the distance between the two endpoints sets the length of one interval. A reflected gradient completes a forward and backward cycle in twice that distance. For a sweep gradient the interval is the difference between the two angles.</p>
+        <p>A <a href="paint-transforms.html">paint transform</a> can scale the interval while the shape stays fixed. <a href="../images.html">Image brushes</a> also use <code>Extend</code> and can select different modes for the horizontal and vertical axes.</p>
+        <p><a href="https://docs.rs/peniko/0.6.1/peniko/enum.Extend.html">Extend</a></p>
+      </div>
+      <a class="next" href="paint-transforms.html">Next · Paint transforms <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Apply Gaussian blur, shadows, offsets, solid floods and linear filter chains to a Vello GPU layer.">
+  <title>Filters · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Filters</h1>
+      <p class="lead">A filter processes the combined contents of a layer before Vello composites it into its parent.</p>
+      <div class="prose">
+        <p>Import the filter types from <code>vello_gpu::filter_effects</code>. Pass a <code>Filter</code> to <code>Layer::with_filter</code> and record the affected draws between <a href="scene/push_layer.html"><code>push_layer</code></a> and <a href="scene/pop_layer.html"><code>pop_layer</code></a>.</p>
+        <div class="topics"><a href="#blur">Gaussian blur</a><a href="#shadows">Drop shadows</a><a href="#offset">Offset</a><a href="#flood">Flood</a><a href="#chains">Filter chains</a><a href="#support">Support</a></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Filter example">
+            <option value="filters/blur">Gaussian blur</option>
+            <option value="filters/drop_shadow">Drop shadow</option>
+            <option value="filters/shadow_only">Shadow only</option>
+            <option value="filters/offset">Offset</option>
+            <option value="filters/flood">Flood</option>
+            <option value="filters/chain">Filter chain</option>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="filters/blur" data-title="Filters"></div>
+
+      <div class="prose">
+        <h2 id="blur">Gaussian blur</h2>
+        <p><code>Filter::from_function(FilterFunction::Blur { radius })</code> uses the same blur strength on both axes. The <code>radius</code> field is the standard deviation in pixels. A value of <code>8.0</code> extends the visible blur roughly 24 pixels past each edge at the identity transform.</p>
+        <p>Use <code>FilterPrimitive::GaussianBlur</code> for independent horizontal and vertical deviations. A zero deviation leaves that axis unblurred. <code>EdgeMode::None</code> treats samples outside the input as transparent black.</p>
+        <pre><code class="language-rust">use vello_gpu::filter_effects::{EdgeMode, FilterPrimitive};
+
+let blur = Filter::from_primitive(FilterPrimitive::GaussianBlur {
+    std_deviation_x: 10.0,
+    std_deviation_y: 2.0,
+    edge_mode: EdgeMode::None,
+});
+let layer = Layer::default().with_filter(blur);</code></pre>
+        <p>For a single blurred rounded rectangle, <a href="scene/fill_blurred_rounded_rect.html"><code>Scene::fill_blurred_rounded_rect</code></a> draws the shape directly. A layer filter can blur multiple shapes together, including strokes and glyphs.</p>
+
+        <h2 id="shadows">Drop shadows</h2>
+        <p><code>FilterPrimitive::DropShadow</code> uses the alpha of the layer contents to produce a blurred, offset shadow. Vello composites the original layer over the shadow. <code>DropShadowOnly</code> takes the same fields and returns just the shadow.</p>
+        <dl>
+          <dt><code>dx</code>, <code>dy</code></dt><dd>Horizontal and vertical displacement. With the identity transform, positive values move the shadow right and down.</dd>
+          <dt><code>std_deviation</code></dt><dd>The standard deviation of the blur on both axes. Zero produces a sharp shadow.</dd>
+          <dt><code>color</code></dt><dd>The shadow’s <code>Color</code>. Its alpha controls the opacity of the shadow.</dd>
+          <dt><code>edge_mode</code></dt><dd>Use <code>EdgeMode::None</code> for transparent sampling outside the source.</dd>
+        </dl>
+        <pre><code class="language-rust">use vello_gpu::filter_effects::{EdgeMode, FilterPrimitive};
+
+let shadow = Filter::from_primitive(FilterPrimitive::DropShadow {
+    dx: 8.0,
+    dy: 16.0,
+    std_deviation: 8.0,
+    color: Color::from_rgba8(36, 20, 92, 160),
+    edge_mode: EdgeMode::None,
+});
+let layer = Layer::default().with_filter(shadow);</code></pre>
+
+        <h2 id="offset">Offset</h2>
+        <p><code>FilterPrimitive::Offset { dx, dy }</code> shifts the entire filter input. To retain a copy in its original position, draw that copy outside the filtered layer.</p>
+        <p>Vello applies the scale, rotation and shear of the layer transform to the offset vector and rounds the result to whole device pixels. This also applies to shadow offsets. Use a <a href="transforms.html">draw transform</a> for fractional positioning of geometry.</p>
+
+        <h2 id="flood">Flood</h2>
+        <p><code>FilterPrimitive::Flood { color }</code> replaces the filter region with a solid color. The output ignores the source’s pixel colors and alpha. A <a href="compositing.html#clip">layer clip</a> can constrain the result to a specific shape.</p>
+
+        <h2 id="chains">Filter chains</h2>
+        <p><code>Filter::from_primitive(primitive)</code> wraps one effect. For a sequence, add primitives to <code>FilterGraph</code> in execution order. Passing <code>None</code> for the inputs uses the layer contents for the first effect and the previous result for each subsequent effect.</p>
+        <pre><code class="language-rust">use vello_gpu::filter_effects::{EdgeMode, FilterGraph, FilterPrimitive};
+
+let mut graph = FilterGraph::new();
+graph.add(FilterPrimitive::gaussian_blur(6.0, EdgeMode::None), None);
+graph.add(FilterPrimitive::Offset { dx: 48.0, dy: 24.0 }, None);
+let filter = Filter { graph: graph.into() };
+let layer = Layer::default().with_filter(filter);</code></pre>
+        <p>The last primitive supplies the output. Each offset rounds independently, so successive fractional offsets can give a different result from a single combined offset.</p>
+
+        <h2 id="support">Supported filters</h2>
+        <p>The current Vello GPU implementation supports <code>GaussianBlur</code>, <code>DropShadow</code>, <code>DropShadowOnly</code>, <code>Offset</code> and <code>Flood</code>. The <code>FilterFunction</code> constructor currently accepts only <code>Blur</code>. Use the primitive constructor for the other effects.</p>
+        <details>
+          <summary>Panics and limitations</summary>
+          <p>Unsupported functions and primitives such as brightness and color matrices can panic. Only linear chains are supported. Passing a second input, skipping the previous result or selecting an earlier output causes an assertion failure. Blur and shadow primitives currently document support for <code>EdgeMode::None</code>.</p>
+        </details>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_common/src/filter_effects.rs">Filter constructors and graph API</a> · <a href="https://github.com/linebender/vello/blob/main/vello_common/src/filter/mod.rs#L40-L115">Implemented filter primitives</a></p>
+      </div>
+      <a class="next" href="performance.html">Next · Performance <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

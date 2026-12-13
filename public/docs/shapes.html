@@ -96,7 +96,7 @@
         </dl>
 
         <h2 id="conversion">Path conversion</h2>
-        <p><code>DrawShape</code> has two variants, <code>Rect(Rect)</code> and <code>Path(&amp;BezPath)</code>. A direct rectangle can use the <a href="scene/fill.html#fast-paths">rectangle fast paths</a>. Converting it to a path gives access to its individual segments.</p>
+        <p><code>DrawShape</code> has two variants, <code>Rect(Rect)</code> and <code>Path(&amp;BezPath)</code>. A direct rectangle can use the <a href="performance.html#fast-paths">rectangle fast paths</a>. Converting it to a path gives access to its individual segments.</p>
         <p>For types that implement <a href="https://docs.rs/kurbo/0.13.1/kurbo/trait.Shape.html"><code>Shape</code></a>, the tolerance in <code>to_path(tolerance)</code> controls curve approximation in local coordinates. A smaller tolerance can produce more segments.</p>
         <p>Reuse a path across draws when the geometry stays the same. Filling before stroking keeps the full stroke visible.</p>
         <pre><code class="language-rust">use vello_gpu::kurbo::{Circle, Shape, Stroke};
@@ -114,7 +114,7 @@ pub fn draw(scene: &amp;mut Scene) {
     scene.stroke(StrokeDraw::new(&amp;path, &amp;stroke, outline));
 }</code></pre>
       </div>
-      <a class="next" href="text.html">Next · Draw text <span>→</span></a>
+      <a class="next" href="transforms.html">Next · Transforms <span>→</span></a>
     </article>
   </main>
 </body>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Use pixmaps and external textures as Vello GPU image paints. Configure image transforms, sampling, filtering and tinting.">
+  <title>Images · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Images</h1>
+      <p class="lead">An image can paint the interior or outline of any <a href="shapes.html">shape</a>.</p>
+      <div class="prose">
+        <p><code>vello_gpu::Image</code> pairs an <code>ImageSource</code> with an <code>ImageSampler</code>. Pass <code>&amp;image</code> to <a href="scene/fill.html"><code>FillDraw::new</code></a> or <a href="scene/stroke.html"><code>StrokeDraw::new</code></a>. Use <code>Paint::new_image(image)</code> to position or scale the image inside the shape.</p>
+        <div class="topics"><a href="#pixmaps">Pixmaps</a><a href="#brushes">Image brushes</a><a href="#sampling">Sampling</a><a href="#tinting">Tinting</a><a href="#external">External textures</a><a href="#features">Features</a></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Image example">
+            <option value="images/pixmap">Pixmap</option>
+            <option value="images/sampling">Filtering</option>
+            <option value="images/tint">Alpha mask tint</option>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="images/pixmap" data-title="Images"></div>
+
+      <div class="prose">
+        <h2 id="pixmaps">Pixmaps</h2>
+        <p>A <code>Pixmap</code> stores premultiplied RGBA8 pixels in rows, starting at the top left. Wrap it in <code>ImageSource::Pixmap(Arc::new(pixmap))</code>. Reusing the same <code>Arc</code> across frames lets the renderer reuse the uploaded pixels while they remain in its image atlas.</p>
+        <dl>
+          <dt>New buffer</dt>
+          <dd><code>Pixmap::new(width, height)</code> takes dimensions as <code>u16</code> and initializes every pixel to transparent black. Write premultiplied bytes through <code>data_as_u8_slice_mut()</code>.</dd>
+          <dt>Existing buffer</dt>
+          <dd><code>Pixmap::from_parts(bytes, width, height, metadata)</code> takes a <code>Vec&lt;u8&gt;</code> with exactly <code>width * height * 4</code> bytes. <code>PixelMetadata::default()</code> expects premultiplied data.</dd>
+          <dt>Peniko image</dt>
+          <dd><code>ImageSource::from_peniko_image_data(&amp;data)</code> converts decoded RGBA8 or BGRA8 pixels from <code>peniko::ImageData</code>. Each dimension must fit in a <code>u16</code>.</dd>
+        </dl>
+        <p>For straight alpha, specify <code>ImageAlphaType::Alpha</code> so Vello premultiplies the RGB channels. The second argument to <code>PixelMetadata::new</code> indicates whether any pixels may be translucent. Use <code>false</code> only when every pixel is opaque.</p>
+        <pre><code class="language-rust">use vello_gpu::peniko::ImageAlphaType;
+
+let bytes = vec![255, 0, 0, 128];
+let metadata = PixelMetadata::new(ImageAlphaType::Alpha, true);
+let pixmap = Pixmap::from_parts(bytes, 1, 1, metadata);</code></pre>
+
+        <h2 id="brushes">Image brushes</h2>
+        <p>The shape determines the area to paint. The image starts at the local origin with one source pixel per local unit. A larger shape can sample beyond the image’s bounds. To fit an image to a rectangle, scale the source dimensions to the destination size and then translate to its origin.</p>
+        <pre><code class="language-rust">let sx = rect.width() / f64::from(pixmap.width());
+let sy = rect.height() / f64::from(pixmap.height());
+let transform = Affine::translate((rect.x0, rect.y0))
+    * Affine::scale_non_uniform(sx, sy);
+
+let image = Image {
+    image: ImageSource::Pixmap(Arc::new(pixmap)),
+    sampler: ImageSampler::new(),
+};
+let paint = Paint::new_image(image).with_transform(transform);
+scene.fill(FillDraw::new(rect, &amp;paint));</code></pre>
+        <p>The <a href="paint/paint-transforms.html">paint transform</a> affects the image inside the shape. A draw transform moves both together. For a uniform scale, use <code>Affine::scale(factor)</code> to preserve the image’s aspect ratio.</p>
+
+        <h2 id="sampling">Sampling and filtering</h2>
+        <p><code>ImageSampler::new()</code> defaults to medium quality, full opacity and <code>Extend::Pad</code> on both axes. Set the filter with <code>.with_quality(ImageQuality::Low)</code> or another <code>ImageQuality</code> variant. The filtering example shows these settings from left to right.</p>
+        <dl>
+          <dt><code>Low</code></dt>
+          <dd>Nearest-neighbor sampling keeps individual source pixels distinct when enlarged.</dd>
+          <dt><code>Medium</code></dt>
+          <dd>Bilinear filtering blends neighboring pixels. For a whole-pixel translation at the original size, Vello can use nearest-neighbor sampling for the same result.</dd>
+          <dt><code>High</code></dt>
+          <dd>Bicubic filtering samples a wider neighborhood. It requires <code>full_image_support</code>.</dd>
+        </dl>
+        <p><code>.with_extend(mode)</code> sets both axes. Use <code>.with_x_extend(mode)</code> and <code>.with_y_extend(mode)</code> independently to clamp, tile or mirror the image. The <a href="paint/extend-modes.html">extend modes</a> also apply to gradients.</p>
+        <pre><code class="language-rust">use vello_gpu::peniko::Extend;
+
+let sampler = ImageSampler::new()
+    .with_quality(ImageQuality::Low)
+    .with_x_extend(Extend::Repeat)
+    .with_y_extend(Extend::Pad)
+    .with_alpha(0.8);</code></pre>
+
+        <h2 id="tinting">Opacity and tinting</h2>
+        <p><code>.with_alpha(0.5)</code> multiplies source opacity by one half. To change the image’s colors, wrap the image and a <code>Tint</code> in <code>vello_gpu::ImageBrush</code>. Pass the brush to <code>Paint::new_image</code> or borrow it directly as a <a href="paint.html">paint</a>.</p>
+        <pre><code class="language-rust">use vello_gpu::peniko::Color;
+use vello_gpu::{ImageBrush, Tint, TintMode};
+
+let tint = Tint {
+    color: Color::from_rgb8(95, 73, 235),
+    mode: TintMode::AlphaMask,
+};
+let brush = ImageBrush { image, tint: Some(tint) };
+let paint = Paint::new_image(brush);</code></pre>
+        <p><code>TintMode::AlphaMask</code> uses the image’s alpha as coverage for the tint color. <code>TintMode::Multiply</code> multiplies the source and tint channel by channel, preserving variations in the source colors.</p>
+
+        <h2 id="external">External textures</h2>
+        <p>When the host application already owns a GPU texture, the scene can reference it by <code>TextureId</code>. <code>TextureRegion::Full</code> samples the entire texture. <code>TextureRegion::Rect</code> selects a nonempty region in texels. The last argument to <code>external_texture</code> indicates whether the texture may contain translucent pixels.</p>
+        <pre><code class="language-rust">use vello_gpu::{TextureId, TextureRegion};
+
+let id = TextureId(7);
+let source = ImageSource::external_texture(id, TextureRegion::Full, true);
+let image = Image {
+    image: source,
+    sampler: ImageSampler::new(),
+};</code></pre>
+        <p>The host must bind the same ID and pass the bindings to the renderer. A missing ID produces <code>RenderError::MissingTextureBinding</code>. The playground supplies empty bindings, so its live examples use pixmaps.</p>
+        <dl>
+          <dt>WebGL2</dt>
+          <dd><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/render/webgl/bindings.rs"><code>WebGlTextureBindings</code></a> accepts <code>bindings.insert(id, texture, width, height)</code>. Supply the actual dimensions of mip level zero and a filterable texture with premultiplied pixels.</dd>
+          <dt>wgpu</dt>
+          <dd><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/render/wgpu/bindings.rs"><code>TextureBindings</code></a> accepts <code>bindings.insert(id, view)</code>. Use a filterable 2D texture view starting at mip level zero. Its texture needs <code>TEXTURE_BINDING</code> usage.</dd>
+        </dl>
+
+        <h2 id="features">Feature requirements</h2>
+        <p>The playground enables <code>full_image_support</code> through <code>all_shader_features</code>. The <a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/paint.rs#L35-L55">native sampling path</a> supports nearest-neighbor and bilinear filters, opacity, padded pixmaps and full external texture views.</p>
+        <p>Repeating or reflecting a pixmap, cropping an external texture with <code>TextureRegion::Rect</code>, bicubic filtering, colored tints and alpha-mask tints require <code>full_image_support</code>. Recording these draws without that feature panics.</p>
+        <p>For a <code>wgpu::ExternalTexture</code> such as a video frame, <code>insert_wgpu_external_texture</code> requires the <code>wgpu_external_texture</code> Cargo feature and <code>wgpu::Features::EXTERNAL_TEXTURE</code> on the device. This binding supports the full region, pad extension, low or medium quality, and opacity only.</p>
+      </div>
+      <a class="next" href="text.html">Next · Draw text <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

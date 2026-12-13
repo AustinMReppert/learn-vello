@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Group draws in Vello GPU layers and apply opacity, blend modes, Porter-Duff operators and clips.">
+  <title>Compositing · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Compositing</h1>
+      <p class="lead">Compositing combines a new source with the destination already drawn in the scene.</p>
+      <div class="prose">
+        <p>Pass a <code>Layer</code> to <a href="scene/push_layer.html"><code>scene.push_layer(layer, transform)</code></a>. The draws that follow form the source. <a href="scene/pop_layer.html"><code>scene.pop_layer()</code></a> composites the group into its parent.</p>
+        <div class="topics"><a href="#opacity">Group opacity</a><a href="#blend-modes">Blend modes</a><a href="#operators">Porter-Duff operators</a><a href="#clip">Clipping</a><a href="#nesting">Nesting</a></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Compositing example">
+            <option value="compositing/opacity">Group opacity</option>
+            <option value="compositing/multiply">Multiply</option>
+            <option value="compositing/dest_out">DestOut</option>
+            <option value="compositing/clip">Layer clip</option>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="compositing/opacity" data-title="Compositing"></div>
+
+      <div class="prose">
+        <h2 id="opacity">Group opacity</h2>
+        <p><code>Layer::default()</code> starts at full opacity. <code>.with_opacity(value)</code> takes an <code>f32</code> from <code>0.0</code> to <code>1.0</code>. Vello draws the contents of the layer together and applies opacity once to the result.</p>
+        <p>With normal source-over blending, two overlapping opaque shapes in a layer at 50% opacity contribute 50% opacity throughout the group. Drawing each shape separately at 50% gives 75% opacity where they overlap.</p>
+        <pre><code class="language-rust">let layer = Layer::default().with_opacity(0.5);
+scene.push_layer(layer, Affine::IDENTITY);
+scene.fill(FillDraw::new(left, color));
+scene.fill(FillDraw::new(right, color));
+scene.pop_layer();</code></pre>
+
+        <h2 id="blend-modes">Blend modes</h2>
+        <p><code>BlendMode::new(mix, compose)</code> combines two choices. <code>Mix</code> determines the color where the source and destination overlap. <code>Compose</code> determines how much of each contributes to the result. The defaults are <code>Mix::Normal</code> and <code>Compose::SrcOver</code>.</p>
+        <pre><code class="language-rust">use vello_gpu::peniko::{BlendMode, Compose, Mix};
+
+let mode = BlendMode::new(Mix::Multiply, Compose::SrcOver);
+let layer = Layer::default().with_blend_mode(mode);</code></pre>
+        <dl>
+          <dt><code>Normal</code></dt><dd>Uses the source color in the overlap.</dd>
+          <dt>Darken</dt><dd><code>Multiply</code> multiplies color channels. <code>Darken</code> selects the smaller channel value. <code>ColorBurn</code> darkens the backdrop according to the source.</dd>
+          <dt>Lighten</dt><dd><code>Screen</code> multiplies the complements of the channels and inverts the result. <code>Lighten</code> selects the larger value. <code>ColorDodge</code> brightens the backdrop according to the source.</dd>
+          <dt>Contrast</dt><dd><code>Overlay</code> chooses multiply or screen from the backdrop. <code>HardLight</code> makes that choice from the source. <code>SoftLight</code> makes a gentler adjustment.</dd>
+          <dt>Difference</dt><dd><code>Difference</code> takes the absolute difference per channel. <code>Exclusion</code> produces a lower-contrast effect.</dd>
+          <dt>Color components</dt><dd><code>Hue</code>, <code>Saturation</code>, <code>Color</code> and <code>Luminosity</code> transfer selected components from the source to the backdrop.</dd>
+        </dl>
+        <p>For one draw, <a href="paint.html"><code>Paint</code></a> also accepts a blend mode. Applying the mode to a layer lets all its contents blend with the destination as one source.</p>
+
+        <h2 id="operators">Porter-Duff operators</h2>
+        <p>The <code>Compose</code> variants below describe the result with <code>Mix::Normal</code>. Source and destination alpha determine the strength of each contribution, including at antialiased edges.</p>
+        <dl>
+          <dt><code>SrcOver</code><br><code>DestOver</code></dt><dd>Place the source over the destination or the destination over the source.</dd>
+          <dt><code>SrcIn</code><br><code>DestIn</code></dt><dd>Keep the source weighted by destination alpha or the destination weighted by source alpha.</dd>
+          <dt><code>SrcOut</code><br><code>DestOut</code></dt><dd>Keep the source outside the destination or the destination outside the source. <code>DestOut</code> cuts a hole using the source alpha.</dd>
+          <dt><code>SrcAtop</code><br><code>DestAtop</code></dt><dd>Place the source over the destination within the destination’s alpha, or reverse the roles. The output keeps the alpha of the lower image.</dd>
+          <dt><code>Xor</code></dt><dd>Combine the portions of each image outside the other.</dd>
+          <dt><code>Clear</code><br><code>Copy</code><br><code>Dest</code></dt><dd>Clear the affected region, keep only the source, or keep only the destination.</dd>
+        </dl>
+        <p>Peniko also provides <code>Plus</code> and <code>PlusLighter</code> for additive compositing. <code>PlusLighter</code> clamps each summed premultiplied channel to <code>1.0</code>.</p>
+        <p><code>Clear</code>, <code>Copy</code>, <code>SrcIn</code>, <code>DestIn</code>, <code>SrcOut</code> and <code>DestAtop</code> can change the destination even where the source is transparent. Vello GPU requires a layer for these operators. Use a layer clip to limit the affected region.</p>
+
+        <h2 id="clip">Clipping draws and layers</h2>
+        <p><a href="scene/push_clip.html"><code>scene.push_clip(clip, transform)</code></a> clips each subsequent draw. A second clip intersects the first. Restore the previous region with <a href="scene/pop_clip.html"><code>scene.pop_clip()</code></a>.</p>
+        <p><code>Layer::with_clip</code> applies the clip when the group is composited. This preserves a single antialiased boundary even where several draws overlap. The layer clip ends automatically at <code>pop_layer()</code>.</p>
+        <pre><code class="language-rust">let clip = Rect::new(40.0, 40.0, 180.0, 120.0);
+let layer = Layer::default().with_clip(clip);
+scene.push_layer(layer, Affine::IDENTITY);
+scene.fill(FillDraw::new(left, color));
+scene.fill(FillDraw::new(right, color));
+scene.pop_layer();</code></pre>
+        <p>The <a href="transforms.html">transform</a> passed to <code>push_layer</code> applies to the layer clip and <a href="filters.html">filter</a>. Position each draw with its own transform. For rectangular clipping of individual draws, <code>push_clip</code> can use a rectangle fast path. Vello GPU converts a layer’s clip rectangle into a path.</p>
+
+        <h2 id="nesting">Nesting and isolation</h2>
+        <p>Close layers in reverse order. Each child composites against the contents of its immediate parent. To erase part of one object with <code>DestOut</code> while preserving earlier scene content, draw the object in a fresh parent layer and apply <code>DestOut</code> in a child layer.</p>
+        <details>
+          <summary>Panics</summary>
+          <p>Pop explicit clips in the same layer where they were pushed. Closing a layer with an outstanding inner clip, popping an empty stack, assigning a mask or using a destructive blend mode on an individual draw can panic.</p>
+        </details>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_common/src/draw.rs#L328-L391">Layer settings</a> · <a href="https://github.com/linebender/vello/blob/main/vello_gpu_shaders/shaders/helpers/blend.wesl">GPU blend operations</a></p>
+      </div>
+      <a class="next" href="filters.html">Next · Filters <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

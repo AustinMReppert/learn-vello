@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A paint transform positions a gradient or image relative to the shape it fills.">
+  <title>Paint transforms · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Paint transforms</h1>
+      <p class="lead">A paint transform positions a gradient or image relative to the shape it fills.</p>
+      <div class="prose">
+        <p><code>Paint::with_transform</code> and <code>PaintRef::with_transform</code> take a Kurbo <code>Affine</code>. Both default to <code>Affine::IDENTITY</code>. A uniform color looks the same under any paint transform.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="paint/transform" data-title="Paint transforms"></div>
+
+      <div class="prose">
+        <h2 id="coordinates">Brush coordinates</h2>
+        <p>The example defines a horizontal gradient from <code>(0.0, 0.0)</code> to <code>(1.0, 0.0)</code>. Multiplying by the rectangle’s dimensions scales the gradient into local units. Translating by the top-left corner then aligns it with the rectangle.</p>
+        <p><code>PaintRef::from(&amp;gradient)</code> borrows the same gradient for multiple draws. Each draw can use a different paint transform without cloning the gradient.</p>
+
+        <h2 id="composition">Combining transforms</h2>
+        <p>Vello combines the draw and paint transforms as <code>draw_transform * paint_transform</code>. The paint transform acts first. The <a href="../transforms.html">draw transform</a> then moves both the shape and its brush.</p>
+        <pre><code class="language-rust">let offset = Affine::translate((0.0, 48.0));
+let draw = FillDraw::new(rect, paint).with_transform(offset);
+scene.fill(draw);</code></pre>
+        <p>Repeated calls to <code>.with_transform(...)</code> on the same builder replace its transform. Multiply the matrices first to combine operations.</p>
+
+        <h2 id="fixed">Keeping a brush fixed in scene coordinates</h2>
+        <p>For an invertible draw transform, use its inverse as the paint transform. This cancels the movement of the brush while leaving the geometry transformed.</p>
+        <pre><code class="language-rust">let movement = Affine::translate((36.0, 0.0));
+let fixed = PaintRef::from(&amp;gradient)
+    .with_transform(movement.inverse() * transform);
+scene.fill(FillDraw::new(rect, fixed).with_transform(movement));</code></pre>
+        <p>Gradients and images require an invertible combined transform. A zero scale on either axis makes the transform singular and Vello can skip the draw.</p>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L310-L330">Vello paint encoding</a></p>
+      </div>
+      <a class="next" href="../strokes.html">Next · Strokes <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

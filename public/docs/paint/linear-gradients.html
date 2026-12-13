@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A linear gradient interpolates between colors along a straight line.">
+  <title>Linear gradients · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Linear gradients</h1>
+      <p class="lead">A linear gradient interpolates between colors along a straight line.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn new_linear(start: impl Into&lt;Point&gt;, end: impl Into&lt;Point&gt;) -&gt; Self</code></pre>
+        <p><code>Gradient::new_linear(start, end)</code> sets the gradient axis in local coordinates. Add colors with <code>.with_stops(...)</code> and pass <code>&amp;gradient</code> to the draw.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="scene/gradient" data-title="Linear gradients"></div>
+
+      <div class="prose">
+        <h2 id="axis">Start and end points</h2>
+        <p>The gradient position is <code>0.0</code> at <code>start</code> and <code>1.0</code> at <code>end</code>. Points on a line perpendicular to the axis share a color. Reversing the endpoints reverses the gradient.</p>
+        <p>For a horizontal gradient across a rectangle, use the rectangle’s left and right edges as the x coordinates. For a vertical gradient, keep x constant and vary y.</p>
+        <pre><code class="language-rust">let start = (rect.x0, rect.y0);
+let end = (rect.x1, rect.y0);
+let colors = [Color::from_rgb8(14, 189, 208), Color::from_rgb8(95, 73, 235)];
+let gradient = Gradient::new_linear(start, end).with_stops(colors);
+
+scene.fill(FillDraw::new(rect, &amp;gradient));</code></pre>
+
+        <h2 id="bounds">Gradient bounds</h2>
+        <p>The endpoints determine the scale of the gradient independently of the filled shape. The <a href="extend-modes.html">extend mode</a> supplies colors beyond those endpoints. Coincident endpoints produce a solid fill in the first stop’s color.</p>
+        <p>A <a href="paint-transforms.html">paint transform</a> can fit a gradient defined from <code>(0.0, 0.0)</code> to <code>(1.0, 0.0)</code> to different rectangles.</p>
+        <p><a href="https://docs.rs/peniko/0.6.1/peniko/struct.Gradient.html#method.new_linear">Gradient::new_linear</a></p>
+      </div>
+      <a class="next" href="radial-gradients.html">Next · Radial gradients <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

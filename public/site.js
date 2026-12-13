@@ -31,44 +31,76 @@ if (docs) {
   if (document.querySelector('pre code.language-rust')) import('/vendor/prism-rust.js');
 
   const nav = document.querySelector('.docs-nav');
+  const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   nav.innerHTML = `
-    <a href="/docs/">Overview</a>
-    <a href="/docs/installation.html">Installation</a>
-    <div class="scene-heading">
-      <a href="/docs/scene.html">Scene</a>
-      <button type="button" class="icon" aria-label="Scene drawing methods" aria-controls="scene-methods">
-        <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-      </button>
-    </div>
-    <div id="scene-methods" role="group" aria-label="Scene drawing methods">
-      <a href="/docs/scene/fill.html">fill</a>
-      <a href="/docs/scene/stroke.html">stroke</a>
-      <a href="/docs/scene/fill_blurred_rounded_rect.html">fill_blurred_rounded_rect</a>
-      <a href="/docs/scene/glyph_run.html">glyph_run</a>
-      <a href="/docs/scene/push_clip.html">push_clip</a>
-      <a href="/docs/scene/pop_clip.html">pop_clip</a>
-      <a href="/docs/scene/push_layer.html">push_layer</a>
-      <a href="/docs/scene/pop_layer.html">pop_layer</a>
-    </div>
-    <a href="/docs/shapes.html">Shapes</a>
-    <a href="/docs/text.html">Text</a>`;
+    <button type="button" class="docs-toggle" aria-expanded="false" aria-controls="docs-links">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+      Browse docs ${chevron}
+    </button>
+    <div id="docs-links">
+      <a href="/docs/">Overview</a>
+      <a href="/docs/installation.html">Installation</a>
+      <div class="docs-group">
+        <a href="/docs/scene.html">Scene</a>
+        <button type="button" class="icon" aria-label="Scene drawing methods" aria-controls="scene-methods">${chevron}</button>
+      </div>
+      <div id="scene-methods" class="docs-children" role="group" aria-label="Scene drawing methods">
+        <a href="/docs/scene/fill.html">fill</a>
+        <a href="/docs/scene/stroke.html">stroke</a>
+        <a href="/docs/scene/fill_blurred_rounded_rect.html">fill_blurred_rounded_rect</a>
+        <a href="/docs/scene/glyph_run.html">glyph_run</a>
+        <a href="/docs/scene/push_clip.html">push_clip</a>
+        <a href="/docs/scene/pop_clip.html">pop_clip</a>
+        <a href="/docs/scene/push_layer.html">push_layer</a>
+        <a href="/docs/scene/pop_layer.html">pop_layer</a>
+      </div>
+      <a href="/docs/shapes.html">Shapes</a>
+      <a href="/docs/transforms.html">Transforms</a>
+      <div class="docs-group">
+        <a href="/docs/paint.html">Paint</a>
+        <button type="button" class="icon" aria-label="Paint topics" aria-controls="paint-topics">${chevron}</button>
+      </div>
+      <div id="paint-topics" class="docs-children" role="group" aria-label="Paint topics">
+        <a href="/docs/paint/colors.html">Colors</a>
+        <a href="/docs/paint/linear-gradients.html">Linear gradients</a>
+        <a href="/docs/paint/radial-gradients.html">Radial gradients</a>
+        <a href="/docs/paint/sweep-gradients.html">Sweep gradients</a>
+        <a href="/docs/paint/gradient-stops.html">Gradient stops</a>
+        <a href="/docs/paint/extend-modes.html">Extend modes</a>
+        <a href="/docs/paint/paint-transforms.html">Paint transforms</a>
+      </div>
+      <a href="/docs/strokes.html">Strokes</a>
+      <a href="/docs/images.html">Images</a>
+      <a href="/docs/text.html">Text</a>
+      <a href="/docs/compositing.html">Compositing</a>
+      <a href="/docs/filters.html">Filters</a>
+      <a href="/docs/performance.html">Performance</a>
+    </div>`;
 
   const path = location.pathname.replace(/index\.html$/, '');
   if (path === '/docs/' && location.hash === '#text') location.replace('/docs/text.html');
   const current = [...nav.querySelectorAll('a')].find(link => link.pathname === path);
   current?.setAttribute('aria-current', 'page');
 
-  const methods = nav.querySelector('#scene-methods');
-  const toggle = nav.querySelector('.scene-heading button');
-  const sidebar = matchMedia('(min-width: 1121px)');
-  function showMethods(open) {
-    methods.hidden = !open;
-    toggle.setAttribute('aria-expanded', open);
+  for (const heading of nav.querySelectorAll('.docs-group')) {
+    const button = heading.querySelector('button');
+    const children = document.getElementById(button.getAttribute('aria-controls'));
+    function expand(open) {
+      button.setAttribute('aria-expanded', open);
+      children.hidden = !open;
+    }
+    expand(heading.contains(current) || children.contains(current));
+    button.onclick = () => expand(children.hidden);
   }
-  const layoutMethods = () => showMethods(sidebar.matches || path === '/docs/scene.html');
-  layoutMethods();
-  sidebar.addEventListener('change', layoutMethods);
-  toggle.onclick = () => showMethods(methods.hidden);
+
+  const menu = nav.querySelector('.docs-toggle');
+  menu.onclick = () => menu.setAttribute('aria-expanded', menu.getAttribute('aria-expanded') !== 'true');
+  nav.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true' && menu.offsetWidth) {
+      menu.setAttribute('aria-expanded', 'false');
+      menu.focus();
+    }
+  });
 }
 
 const theme = document.querySelector('#theme');

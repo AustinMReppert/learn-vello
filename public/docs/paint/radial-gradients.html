@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A radial gradient assigns colors by distance from a center or by interpolation between two circles.">
+  <title>Radial gradients · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Radial gradients</h1>
+      <p class="lead">A radial gradient assigns colors by distance from a center or by interpolation between two circles.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn new_radial(center: impl Into&lt;Point&gt;, radius: f32) -&gt; Self</code></pre>
+        <p><code>Gradient::new_radial(center, radius)</code> places the first stop at the center and the last at the specified radius. The shape passed to <code>FillDraw</code> determines the visible area.</p>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Radial gradient example">
+            <option value="paint/radial">Radial</option>
+            <option value="paint/two_point_radial">Two-point radial</option>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="paint/radial" data-title="Radial gradients"></div>
+
+      <div class="prose">
+        <h2 id="two-point">Two-point radial gradients</h2>
+        <pre><code class="language-rust">pub fn new_two_point_radial(
+    start_center: impl Into&lt;Point&gt;,
+    start_radius: f32,
+    end_center: impl Into&lt;Point&gt;,
+    end_radius: f32,
+) -&gt; Self</code></pre>
+        <p>At position <code>0.0</code> the gradient follows the start circle. At <code>1.0</code> it follows the end circle. Both center and radius vary linearly between those positions.</p>
+        <dl>
+          <dt>Concentric</dt>
+          <dd>Use one center and two different radii. With <code>Extend::Pad</code> and a smaller start radius, the inner disk takes the first stop’s color.</dd>
+          <dt>Off-center</dt>
+          <dd>Choose a start center inside the end circle and a start radius of <code>0.0</code> to move the focus away from the center of the outer circle.</dd>
+        </dl>
+        <p>If neither circle contains the other, some pixels can lie outside the region swept by the interpolated circles. Vello renders undefined positions as transparent. Negative radii or two identical circles fall back to the first stop’s color.</p>
+        <p><a href="https://docs.rs/peniko/0.6.1/peniko/struct.Gradient.html#method.new_two_point_radial">Gradient::new_two_point_radial</a></p>
+      </div>
+      <a class="next" href="sweep-gradients.html">Next · Sweep gradients <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

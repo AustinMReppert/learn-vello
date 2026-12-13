@@ -33,7 +33,7 @@
 
       <div class="prose">
         <h2 id="options">Clip options</h2>
-        <p><code>Clip::new(shape)</code> uses <code>Fill::NonZero</code> and antialiased edges. Use <code>.with_fill_rule(Fill::EvenOdd)</code> for a compound path with alternating filled and empty contours. <code>.with_aliasing_threshold(128)</code> converts edge coverage into a binary decision.</p>
+        <p><code>Clip::new(shape)</code> uses <code>Fill::NonZero</code> and antialiased edges. Use <code>.with_fill_rule(Fill::EvenOdd)</code> for a compound path with alternating filled and empty contours. <code>.with_aliasing_threshold(128)</code> sets a cutoff for <a href="../performance.html#antialiasing">edge coverage</a>.</p>
         <pre><code class="language-rust">use vello_gpu::Clip;
 use vello_gpu::peniko::Fill;
 
@@ -43,12 +43,8 @@ scene.push_clip(clip, Affine::IDENTITY);
 scene.fill(FillDraw::new(Rect::new(0.0, 0.0, 200.0, 200.0), color));
 scene.pop_clip();</code></pre>
 
-        <h2 id="fast-paths">Rectangle clips</h2>
-        <p>As with <a href="fill.html#fast-paths">rectangle fills</a>, pass a rectangle directly, use translation or scaling and omit the aliasing threshold to keep the rectangle fast path. Vello intersects eligible rectangles geometrically, including at fractional pixel boundaries.</p>
-        <p>Path clips multiply edge coverage. Applying the same path twice can turn 50% coverage into 25%. Two eligible rectangles sharing the same edge keep its original 50% coverage.</p>
-
-        <h2 id="layers">Clipping a group</h2>
-        <p><code>push_clip</code> clips each draw separately. <a href="push_layer.html#clip"><code>Layer::with_clip</code></a> clips the group when it is composited. This matters where several draws overlap along an antialiased edge.</p>
+        <p id="fast-paths">Pass a rectangle directly to use the <a href="../performance.html#fast-paths">rectangle clip fast path</a> when eligible.</p>
+        <p id="layers">To clip a group after combining its draws, use a <a href="../compositing.html#clip">layer clip</a>.</p>
         <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L424-L459">View Scene::push_clip on GitHub</a></p>
       </div>
       <a class="next" href="pop_clip.html">Next · Scene::pop_clip <span>→</span></a>

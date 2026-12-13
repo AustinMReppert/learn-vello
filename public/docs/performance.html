@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Profile Vello GPU draws with the WebGL2 performance panel. Understand rectangle fast paths, antialiasing, path complexity and resource reuse.">
+  <title>Performance · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Performance</h1>
+      <p class="lead">The preview’s Stats panel measures the cost of building and rendering a scene.</p>
+      <div class="prose">
+        <p>With <strong>Stats</strong> enabled, the preview redraws continuously. Select the panel header to see the timing breakdown. The compiler reports the Rust build time separately in the console.</p>
+        <p>The rectangle example draws the same grid two ways. <code>use_path</code> selects a borrowed path or a direct rectangle. Both branches reuse their geometry and submit the same number of fills.</p>
+        <div class="topics"><a href="#profiling">Profiling</a><a href="#fast-paths">Fast paths</a><a href="#antialiasing">Antialiasing</a><a href="#paths">Path complexity</a><a href="#reuse">Resource reuse</a></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Performance example">
+            <option value="performance/rectangles">Rectangle fills</option>
+            <option value="performance/antialiasing">Antialiasing</option>
+            <option value="performance/reuse">Path reuse</option>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="performance/rectangles" data-title="Performance"></div>
+
+      <div class="prose">
+        <h2 id="profiling">Reading the Stats panel</h2>
+        <p>The panel reports milliseconds over the latest 120 samples. <strong>Avg</strong> is the mean, <strong>P95</strong> is the 95th percentile and <strong>Max</strong> is the largest sample. P95 helps identify intermittent slow frames that an average can hide.</p>
+        <dl>
+          <dt>Frame</dt>
+          <dd>Time between browser animation callbacks. A 60 Hz display has about 16.7 ms per refresh. A 120 Hz display has about 8.3 ms.</dd>
+          <dt>Scene build</dt>
+          <dd>CPU time to reset the scene and run the Rust <code>draw</code> function. This includes constructing paths, expanding strokes and recording commands.</dd>
+          <dt>Render/submit</dt>
+          <dd>CPU time spent in the renderer preparing and submitting WebGL2 work.</dd>
+          <dt>CPU total</dt>
+          <dd>Scene build plus render and submission time.</dd>
+          <dt>Browser/rAF</dt>
+          <dd>The remaining frame interval after subtracting the measured CPU work. It includes time waiting for the browser and display.</dd>
+          <dt>GPU execution</dt>
+          <dd>Elapsed GPU time from asynchronous WebGL timer queries. The result can arrive several frames later. GPU and CPU work can overlap, so adding the two times overestimates frame cost.</dd>
+        </dl>
+        <p>Compare measurements at the same canvas dimensions, device pixel ratio and browser zoom. Let the sample window fill after each change. The shader count and startup time describe renderer initialization. GPU execution shows <strong>Unavailable</strong> when the browser lacks timer queries.</p>
+
+        <h2 id="fast-paths">Rectangle fast paths</h2>
+        <p>A <a href="scene/fill.html">fill</a> can use the rectangle fast paths when it receives a <code>Rect</code> or <code>&amp;Rect</code>, the transform preserves the axes and no aliasing threshold is set. Translation, scaling and fractional coordinates qualify. Gradients and images can use the same fast paths as solid colors.</p>
+        <dl>
+          <dt>Direct fill</dt>
+          <dd>With no clip or only an axis-aligned rectangular clip, Vello intersects the rectangle with the viewport and clip, then records the visible bounds directly.</dd>
+          <dt>Path clip</dt>
+          <dd>With a complex clip, Vello generates coverage for the rectangle directly and intersects it with the clip. This still avoids flattening the rectangle into line segments.</dd>
+          <dt>General path</dt>
+          <dd>Converting the rectangle to a path, setting an aliasing threshold or rotating the rectangle by 90° sends the draw through the general path pipeline. <a href="strokes.html#transforms">Strokes</a> always use paths.</dd>
+        </dl>
+        <p>The current <a href="https://github.com/linebender/vello/blob/main/vello_common/src/util.rs#L154-L170">transform check</a> tests the two off-diagonal coefficients of the affine matrix. Their absolute values must each be at most <a href="https://github.com/linebender/vello/blob/main/vello_common/src/math.rs#L34-L65"><code>1 / 4096</code></a>. This is an implementation detail of Vello GPU.</p>
+        <p><a href="scene/push_clip.html">Rectangle clips</a> use the same eligibility check. Vello intersects eligible clips geometrically, so clipping twice at a fractional edge preserves its original coverage. Path clips multiply coverage, so two identical 50% edges can give 25% coverage. A <a href="compositing.html#clip">layer clip</a> uses a path even for a rectangle.</p>
+
+        <h2 id="antialiasing">Antialiasing</h2>
+        <p>By default, Vello computes fractional pixel coverage at edges. <code>FillDraw</code>, <code>StrokeDraw</code> and <code>Clip</code> each accept <code>.with_aliasing_threshold(threshold)</code>. With a threshold set, a pixel receives full coverage if its 8-bit coverage is at least the threshold, and zero otherwise. The paint’s alpha still applies.</p>
+        <pre><code class="language-rust">let draw = FillDraw::new(&amp;path, color).with_aliasing_threshold(128);
+scene.fill(draw);</code></pre>
+        <p>A threshold of <code>128</code> gives a cutoff of about 50%. Omit the call for antialiased edges. Setting a threshold can increase work on rectangle fills and clips by disabling their fast paths.</p>
+
+        <h2 id="paths">Path complexity</h2>
+        <p><a href="shapes.html#conversion">Path conversion</a> approximates shapes such as circles with curves. A smaller tolerance can add segments. Cache the resulting <code>BezPath</code> if the geometry stays fixed. A draw transform can move or scale it without rebuilding the path in application code.</p>
+        <p>Vello expands <a href="strokes.html">strokes</a> into filled outlines. Many short dashes, round joins and tight curves can increase the amount of geometry it processes. If scene build time dominates, compare the same drawing with a solid stroke to isolate the cost of dashing.</p>
+        <p>If GPU execution dominates, compare the canvas size and the area covered by overlapping layers. Large <a href="filters.html">filters</a> may need intermediate surfaces beyond the visible bounds. A single <a href="scene/fill_blurred_rounded_rect.html">blurred rounded rectangle</a> can avoid filtering an entire group.</p>
+
+        <h2 id="reuse">Reusing allocations and resources</h2>
+        <dl>
+          <dt>Scene</dt>
+          <dd><code>scene.reset()</code> clears recorded draws while retaining allocations. The playground calls it before each redraw. A host application can render an unchanged scene again without recording it again.</dd>
+          <dt>Resizing</dt>
+          <dd><code>scene.reset_with(options)</code> can resize and clear the scene in one call. Set <code>ResetOptions::shrink</code> when releasing excess capacity matters more than retaining it for the next frame.</dd>
+          <dt>Geometry</dt>
+          <dd>Store a reusable path and borrow it for each draw. The path reuse example uses <code>LazyLock</code> to build one circle for all instances and frames. Vello still processes each draw.</dd>
+          <dt>Renderer</dt>
+          <dd>Keep the renderer and its matching <code>Resources</code> together across frames. Reuse <a href="images.html#pixmaps">pixmap allocations</a> and <a href="scene/glyph_run.html">font data</a> so cached data can be reused.</dd>
+        </dl>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L500-L596">Vello GPU rectangle implementation</a> · <a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L758-L781">Scene reset implementation</a></p>
+      </div>
+      <a class="next" href="/">Open the playground <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>
