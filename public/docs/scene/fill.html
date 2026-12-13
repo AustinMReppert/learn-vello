@@ -23,7 +23,7 @@
       <div class="prose">
         <pre><code class="language-rust">pub fn fill(&amp;mut self, draw: FillDraw&lt;'_&gt;)</code></pre>
         <p><code>FillDraw::new(shape, paint)</code> takes a <a href="../shapes.html">shape</a> and a <a id="paint" href="../paint.html">paint</a>.</p>
-        <p>The default fill rule is <code>Fill::NonZero</code>. Use <code>.with_fill_rule(Fill::EvenOdd)</code> to fill alternating contours of a compound path.</p>
+        <p>The fill rule determines which regions of a path Vello paints. <code>FillDraw::new</code> defaults to <code>Fill::NonZero</code>.</p>
         <div class="topics"><a href="#fill-rules">Fill rules</a><a id="transforms" href="../transforms.html">Transforms</a><a id="fast-paths" href="../performance.html#fast-paths">Fast paths</a><a href="../performance.html#antialiasing">Antialiasing</a></div>
       </div>
 
@@ -40,7 +40,57 @@
 
       <div class="prose">
         <h2 id="fill-rules">Fill rules</h2>
-        <p><code>Fill::NonZero</code> fills points with a nonzero winding number. A nested contour cuts a hole when it winds in the opposite direction to the outer contour. <code>Fill::EvenOdd</code> fills points with an odd number of crossings, regardless of contour direction.</p>
+        <p>A path can contain multiple outlines, called <strong>contours</strong>. When contours overlap or a path crosses itself, the path can enclose a point more than once. The fill rule determines whether that point is inside the path.</p>
+        <p>Both rules count edge crossings along a line from the point to the outside of the path. In the diagram, the dashed line crosses both rectangles. The arrows indicate the direction of each contour.</p>
+        <figure class="fill-rules" aria-label="How each fill rule treats the center of the path">
+          <figcaption>
+            <label><input type="checkbox"> Reverse the inner contour</label>
+          </figcaption>
+          <div class="fill-comparison" aria-live="polite">
+            <div>
+              <strong>Path</strong>
+              <svg viewBox="0 0 256 184" aria-hidden="true">
+                <defs>
+                  <path id="same-winding" d="M28 12h200v160H28Z M68 52h120v80H68Z"/>
+                  <path id="opposite-winding" d="M28 12h200v160H28Z M68 52v80h120V52Z"/>
+                </defs>
+                <g stroke="var(--link)" stroke-width="3">
+                  <use href="#same-winding" class="same"/>
+                  <use href="#opposite-winding" class="reversed"/>
+                  <path d="M120 4l12 8-12 8 M136 164l-12 8 12 8 M220 63l8 12 8-12"/>
+                  <path class="inner-arrows" d="M120 44l12 8-12 8 M136 124l-12 8 12 8 M180 63l8 12 8-12"/>
+                </g>
+                <path d="M128 92H254" stroke-dasharray="6 6" stroke-width="2.5"/>
+                <circle cx="128" cy="92" r="4" fill="currentColor"/>
+                <g fill="var(--link)" stroke="var(--paper)" stroke-width="2.5">
+                  <circle cx="188" cy="92" r="7"/>
+                  <circle cx="228" cy="92" r="7"/>
+                </g>
+              </svg>
+              <span class="same">Same direction</span><span class="reversed">Opposite directions</span>
+            </div>
+            <div>
+              <code>Fill::NonZero</code>
+              <svg viewBox="0 0 256 184" aria-hidden="true" class="fill-result" fill-rule="nonzero">
+                <use href="#same-winding" class="same"/>
+                <use href="#opposite-winding" class="reversed"/>
+              </svg>
+              <span class="same">1 + 1 = 2 → <strong>Filled</strong></span>
+              <span class="reversed">1 − 1 = 0 → <strong>Hole</strong></span>
+            </div>
+            <div>
+              <code>Fill::EvenOdd</code>
+              <svg viewBox="0 0 256 184" aria-hidden="true" class="fill-result" fill-rule="evenodd">
+                <use href="#same-winding" class="same"/>
+                <use href="#opposite-winding" class="reversed"/>
+              </svg>
+              <span>2 is even → <strong>Hole</strong></span>
+            </div>
+          </div>
+        </figure>
+        <p><code>Fill::NonZero</code> fills points with a nonzero winding number. For the line shown, each downward crossing adds 1 and each upward crossing subtracts 1. The center fills when both contours run in the same direction. Reversing the inner contour makes the sum zero and leaves a hole.</p>
+        <p><code>Fill::EvenOdd</code> fills points with an odd number of crossings, regardless of direction. Points between the rectangles have one crossing and are filled. Points inside the inner rectangle have two crossings and remain unfilled.</p>
+        <p>To create a hole with <code>Fill::EvenOdd</code>, include both rectangles in the same path. Separate calls to <code>scene.fill</code> apply the rule independently.</p>
         <pre><code class="language-rust">use vello_gpu::kurbo::Shape;
 use vello_gpu::peniko::Fill;
 
@@ -49,7 +99,7 @@ let inner = Rect::new(80.0, 80.0, 200.0, 160.0);
 let mut path = outer.to_path(0.1);
 path.extend(inner.path_elements(0.1));
 scene.fill(FillDraw::new(&amp;path, color).with_fill_rule(Fill::EvenOdd));</code></pre>
-        <p>The rule applies to one draw at a time. Both contours must belong to the same path to form a hole.</p>
+        <p>To reverse the inner contour, pass <code>inner.to_path(0.1).reverse_subpaths()</code> to <code>path.extend</code>.</p>
 
         <details>
           <summary>Panics</summary>
