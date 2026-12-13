@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scene::glyph_run — Returns a GlyphRunBuilder for drawing positioned glyphs.">
+  <title>Scene::glyph_run · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Scene::glyph_run</h1>
+      <p class="lead">Returns a <code>GlyphRunBuilder</code> for drawing positioned glyphs.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn glyph_run&lt;'a&gt;(
+    &amp;'a mut self,
+    resources: &amp;'a mut Resources,
+    font: &amp;FontData,
+    paint: impl Into&lt;PaintRef&lt;'a&gt;&gt;,
+    transform: Affine,
+) -&gt; GlyphRunBuilder&lt;'a&gt;</code></pre>
+        <p>Requires the <code>text</code> feature. Pass the <code>Resources</code> associated with the renderer. The playground provides them as the second argument to <code>draw</code>.</p>
+        <p>Call <code>.font_size(size)</code> on the builder, then <code>.fill_glyphs(glyphs)</code> or <code>.stroke_glyphs(&amp;stroke, glyphs)</code>. Both take a cloneable iterator of <code>Glyph</code> values and return <code>Result&lt;(), GlyphRenderError&gt;</code>.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="glyph_run" data-title="Scene::glyph_run"></div>
+
+      <div class="prose">
+        <h2 id="glyphs">Glyph IDs and positions</h2>
+        <p><code>FontData</code> identifies the font bytes and face index. Each <code>glifo::Glyph</code> contains a glyph ID from that face and an <code>(x, y)</code> origin relative to the run’s transform. Use the font’s character map for simple text or a shaping library for scripts that require contextual glyph selection.</p>
+        <p>The caller supplies glyph positions. Changing <code>font_size</code> scales glyph outlines. When spacing depends on font metrics, recompute the positions at the new size.</p>
+
+        <h2 id="builder">GlyphRunBuilder</h2>
+        <dl>
+          <dt>Size</dt><dd><code>.font_size(size)</code> takes the size in pixels per em.</dd>
+          <dt>Paint</dt><dd>The run shares a <a href="fill.html#paint">paint</a>. Pass a color, a borrowed gradient or image, or a <code>PaintRef</code>.</dd>
+          <dt>Transforms</dt><dd>The <code>transform</code> argument positions the whole run. <code>.glyph_transform(affine)</code> applies a local transform to each glyph, for example a horizontal skew for synthetic italics.</dd>
+          <dt>Hinting</dt><dd><code>.hint(false)</code> disables vertical hinting. Hinting defaults to enabled and requires uniform scale with no vertical skew or rotation.</dd>
+          <dt>Variable fonts</dt><dd><code>.normalized_coords(&amp;coords)</code> supplies normalized variation coordinates for the face.</dd>
+        </dl>
+
+        <h2 id="stroke">Stroking glyphs</h2>
+        <p>Both rendering methods consume the builder. To fill and outline the same glyphs, create a separate run for each pass. The outline uses the same <a href="stroke.html">stroke settings</a> as a path.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Stroke;
+
+let stroke = Stroke::new(2.0);
+scene
+    .glyph_run(resources, &amp;FONT, color, Affine::IDENTITY)
+    .font_size(88.0)
+    .stroke_glyphs(&amp;stroke, glyphs.into_iter())
+    .unwrap();</code></pre>
+        <p>If a glyph fails to render, the other glyphs can still draw. The returned error reports the first skipped glyph and the number skipped.</p>
+        <details>
+          <summary>Panics</summary>
+          <p>A destructive blend mode or a paint that requires a disabled shader feature can cause a panic. Invalid font data or an invalid font index can also cause a panic during rendering.</p>
+        </details>
+        <p>See <a href="../text.html">Draw text</a> for character mapping and glyph spacing.</p>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L652-L679">View Scene::glyph_run on GitHub</a></p>
+      </div>
+      <a class="next" href="push_clip.html">Next · Scene::push_clip <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

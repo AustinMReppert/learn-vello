@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scene::push_layer — Groups subsequent drawing commands into a new layer.">
+  <title>Scene::push_layer · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Scene::push_layer</h1>
+      <p class="lead">Groups subsequent drawing commands into a new layer.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn push_layer(&amp;mut self, layer: Layer&lt;'_&gt;, transform: Affine)</code></pre>
+        <p><code>Layer::default()</code> uses full opacity and normal source-over compositing. Configure the group with the <code>Layer</code> builder, record its draws and close it with <a href="pop_layer.html"><code>scene.pop_layer()</code></a>.</p>
+        <p>The <code>transform</code> argument applies to the layer’s clip and filter. Set transforms on the individual draws to move their geometry.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="push_layer" data-title="Scene::push_layer"></div>
+
+      <div class="prose">
+        <h2 id="opacity">Opacity and blend mode</h2>
+        <p><code>.with_opacity(opacity)</code> takes a value from <code>0.0</code> to <code>1.0</code> and applies it once to the composited group. With an opacity of <code>0.5</code>, two opaque shapes in the group have the same opacity at their overlap as elsewhere. Two separate half-opacity draws would produce 75% opacity at the overlap.</p>
+        <p><code>.with_blend_mode(mode)</code> combines a color mixing function with a compositing operator. The defaults are <code>Mix::Normal</code> and <code>Compose::SrcOver</code>. Use a layer for destructive operators that can alter the backdrop outside painted pixels. These include <code>Clear</code>, <code>Copy</code>, <code>SrcIn</code>, <code>DestIn</code>, <code>SrcOut</code> and <code>DestAtop</code>.</p>
+        <pre><code class="language-rust">use vello_gpu::peniko::{BlendMode, Compose, Mix};
+
+let mode = BlendMode::new(Mix::Multiply, Compose::SrcOver);
+let layer = Layer::default().with_blend_mode(mode);
+scene.push_layer(layer, Affine::IDENTITY);
+scene.fill(FillDraw::new(a, color));
+scene.pop_layer();</code></pre>
+
+        <h2 id="clip">Layer clips</h2>
+        <p><code>.with_clip(clip)</code> limits the composited layer to a rectangle or path. A layer clip lasts until <code>pop_layer()</code> and does not need a separate <code>pop_clip()</code>. Vello GPU converts the layer’s clip rectangle to a path. For a rectangular clip on individual draws, <a href="push_clip.html#fast-paths"><code>push_clip</code></a> can use the rectangle fast path.</p>
+        <pre><code class="language-rust">let clip = Rect::new(40.0, 40.0, 180.0, 200.0);
+let layer = Layer::default().with_clip(clip).with_opacity(0.6);
+scene.push_layer(layer, Affine::IDENTITY);
+scene.fill(FillDraw::new(a, color));
+scene.fill(FillDraw::new(b, color));
+scene.pop_layer();</code></pre>
+
+        <h2 id="filters">Filters</h2>
+        <p><code>.with_filter(filter)</code> applies a filter to the contents of a group. A blur uses a nonnegative standard deviation. For a single blurred rounded rectangle, <a href="fill_blurred_rounded_rect.html"><code>fill_blurred_rounded_rect</code></a> can draw it directly.</p>
+        <pre><code class="language-rust">use vello_gpu::filter_effects::{Filter, FilterFunction};
+
+let blur = Filter::from_function(FilterFunction::Blur { radius: 6.0 });
+let layer = Layer::default().with_filter(blur);
+scene.push_layer(layer, Affine::IDENTITY);
+scene.fill(FillDraw::new(a, color));
+scene.pop_layer();</code></pre>
+        <details>
+          <summary>Panics</summary>
+          <p>Passing a layer with a mask panics. Use <code>Layer::with_clip</code> for a geometric boundary. The current <a href="https://github.com/linebender/vello/blob/main/vello_common/src/filter_effects.rs#L71-L90"><code>Filter::from_function</code> implementation</a> also panics for any variant other than <code>Blur</code>. Unsupported filter graphs can panic during rendering.</p>
+        </details>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L680-L728">View Scene::push_layer on GitHub</a></p>
+      </div>
+      <a class="next" href="pop_layer.html">Next · Scene::pop_layer <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

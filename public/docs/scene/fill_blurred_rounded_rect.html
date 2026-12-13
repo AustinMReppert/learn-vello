@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scene::fill_blurred_rounded_rect — Fills a rounded rectangle with blurred edges.">
+  <title>Scene::fill_blurred_rounded_rect · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Scene::<wbr>fill_blurred_<wbr>rounded_rect</h1>
+      <p class="lead">Fills a rounded rectangle with blurred edges.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn fill_blurred_rounded_rect(&amp;mut self, draw: BlurredRoundedRectDraw&lt;'_&gt;)</code></pre>
+        <p>Pass a <code>BlurredRoundedRect</code> to <code>BlurredRoundedRectDraw::new(shape)</code>. The <code>blurred_rounded_rect</code> feature is required.</p>
+        <p>For a sharp rounded rectangle with a gradient or different corner radii, convert a <a href="../shapes.html#closed"><code>RoundedRect</code></a> to a path and use <a href="fill.html"><code>Scene::fill</code></a>.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="fill_blurred_rounded_rect" data-title="Scene::fill_blurred_rounded_rect"></div>
+
+      <div class="prose">
+        <h2 id="shape">BlurredRoundedRect fields</h2>
+        <dl>
+          <dt><code>rect</code></dt><dd>A <code>Rect</code> giving the bounds before rounding and blurring.</dd>
+          <dt><code>radius</code></dt><dd>The corner radius in local units. Vello caps it at half the shorter side.</dd>
+          <dt><code>std_dev</code></dt><dd>The standard deviation of the Gaussian blur approximation. Negative values and NaN behave like zero.</dd>
+          <dt><code>color</code></dt><dd>A single <code>Color</code>. Its alpha controls the opacity of the fill.</dd>
+        </dl>
+
+        <h2 id="fast-paths">Bounds and fast paths</h2>
+        <p>Vello extends the bounds by <code>3 * std_dev</code> on each side before applying the draw transform. These bounds use the <a href="fill.html#fast-paths">rectangle fast paths</a> when eligible. A blur of <code>8.0</code> adds 24 units on every side.</p>
+        <p><code>.with_path(&amp;path)</code> fills the supplied path using the blurred rectangle’s coverage. This uses the general path pipeline and supports <code>.with_fill_rule(rule)</code>. The draw’s <code>.with_transform(affine)</code> transforms the path and the blurred rectangle together.</p>
+
+        <h2 id="inset">Inset shadows</h2>
+        <p><code>.with_inverted(true)</code> uses one minus the blur coverage. Limit the draw to the original outline to place the shadow inside the shape. The path must stay alive until the call completes.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::Shape;
+
+let outline = shape.rect.to_rounded_rect(shape.radius as f64);
+let path = outline.to_path(0.1);
+let draw = BlurredRoundedRectDraw::new(shape)
+    .with_path(&amp;path)
+    .with_inverted(true);
+scene.fill_blurred_rounded_rect(draw);</code></pre>
+        <details>
+          <summary>Panics</summary>
+          <p>Panics if the <code>blurred_rounded_rect</code> feature is disabled or the draw uses a mask or a destructive blend mode.</p>
+        </details>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L598-L650">View Scene::fill_blurred_rounded_rect on GitHub</a></p>
+      </div>
+      <a class="next" href="glyph_run.html">Next · Scene::glyph_run <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

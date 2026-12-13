@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scene::push_clip — Restricts subsequent drawing commands to a clipping region.">
+  <title>Scene::push_clip · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Scene::push_clip</h1>
+      <p class="lead">Restricts subsequent drawing commands to a clipping region.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn push_clip&lt;'a&gt;(&amp;mut self, clip: impl Into&lt;Clip&lt;'a&gt;&gt;, transform: Affine)</code></pre>
+        <p>The first argument accepts a <a href="../shapes.html">shape</a> or a <code>Clip</code>. The <code>transform</code> positions the clip shape. Use <code>Affine::IDENTITY</code> for geometry already in scene coordinates.</p>
+        <p>Each clip intersects the current region. Call <a href="pop_clip.html"><code>scene.pop_clip()</code></a> to restore the previous region.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="push_clip" data-title="Scene::push_clip"></div>
+
+      <div class="prose">
+        <h2 id="options">Clip options</h2>
+        <p><code>Clip::new(shape)</code> uses <code>Fill::NonZero</code> and antialiased edges. Use <code>.with_fill_rule(Fill::EvenOdd)</code> for a compound path with alternating filled and empty contours. <code>.with_aliasing_threshold(128)</code> converts edge coverage into a binary decision.</p>
+        <pre><code class="language-rust">use vello_gpu::Clip;
+use vello_gpu::peniko::Fill;
+
+let path = circle.to_path(0.1);
+let clip = Clip::new(&amp;path).with_fill_rule(Fill::EvenOdd);
+scene.push_clip(clip, Affine::IDENTITY);
+scene.fill(FillDraw::new(Rect::new(0.0, 0.0, 200.0, 200.0), color));
+scene.pop_clip();</code></pre>
+
+        <h2 id="fast-paths">Rectangle clips</h2>
+        <p>As with <a href="fill.html#fast-paths">rectangle fills</a>, pass a rectangle directly, use translation or scaling and omit the aliasing threshold to keep the rectangle fast path. Vello intersects eligible rectangles geometrically, including at fractional pixel boundaries.</p>
+        <p>Path clips multiply edge coverage. Applying the same path twice can turn 50% coverage into 25%. Two eligible rectangles sharing the same edge keep its original 50% coverage.</p>
+
+        <h2 id="layers">Clipping a group</h2>
+        <p><code>push_clip</code> clips each draw separately. <a href="push_layer.html#clip"><code>Layer::with_clip</code></a> clips the group when it is composited. This matters where several draws overlap along an antialiased edge.</p>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L424-L459">View Scene::push_clip on GitHub</a></p>
+      </div>
+      <a class="next" href="pop_clip.html">Next · Scene::pop_clip <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

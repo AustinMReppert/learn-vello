@@ -34,13 +34,41 @@ if (docs) {
   nav.innerHTML = `
     <a href="/docs/">Overview</a>
     <a href="/docs/installation.html">Installation</a>
-    <a href="/docs/scene.html">Scene</a>
+    <div class="scene-heading">
+      <a href="/docs/scene.html">Scene</a>
+      <button type="button" class="icon" aria-label="Scene drawing methods" aria-controls="scene-methods">
+        <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+    <div id="scene-methods" role="group" aria-label="Scene drawing methods">
+      <a href="/docs/scene/fill.html">fill</a>
+      <a href="/docs/scene/stroke.html">stroke</a>
+      <a href="/docs/scene/fill_blurred_rounded_rect.html">fill_blurred_rounded_rect</a>
+      <a href="/docs/scene/glyph_run.html">glyph_run</a>
+      <a href="/docs/scene/push_clip.html">push_clip</a>
+      <a href="/docs/scene/pop_clip.html">pop_clip</a>
+      <a href="/docs/scene/push_layer.html">push_layer</a>
+      <a href="/docs/scene/pop_layer.html">pop_layer</a>
+    </div>
+    <a href="/docs/shapes.html">Shapes</a>
     <a href="/docs/text.html">Text</a>`;
 
   const path = location.pathname.replace(/index\.html$/, '');
   if (path === '/docs/' && location.hash === '#text') location.replace('/docs/text.html');
   const current = [...nav.querySelectorAll('a')].find(link => link.pathname === path);
   current?.setAttribute('aria-current', 'page');
+
+  const methods = nav.querySelector('#scene-methods');
+  const toggle = nav.querySelector('.scene-heading button');
+  const sidebar = matchMedia('(min-width: 1121px)');
+  function showMethods(open) {
+    methods.hidden = !open;
+    toggle.setAttribute('aria-expanded', open);
+  }
+  const layoutMethods = () => showMethods(sidebar.matches || path === '/docs/scene.html');
+  layoutMethods();
+  sidebar.addEventListener('change', layoutMethods);
+  toggle.onclick = () => showMethods(methods.hidden);
 }
 
 const theme = document.querySelector('#theme');

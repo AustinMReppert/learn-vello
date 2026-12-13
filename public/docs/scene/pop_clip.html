@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scene::pop_clip — Removes the most recent clip and restores the previous clipping region.">
+  <title>Scene::pop_clip · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Scene::pop_clip</h1>
+      <p class="lead">Removes the most recent clip and restores the previous clipping region.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn pop_clip(&amp;mut self)</code></pre>
+        <p>Pair each <a href="push_clip.html"><code>push_clip</code></a> with <code>pop_clip()</code> in the same layer. Only subsequent draws use the restored region.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="pop_clip" data-title="Scene::pop_clip"></div>
+
+      <div class="prose">
+        <h2 id="nesting">Nested clips</h2>
+        <p>A clip stack keeps the most recent clip on top. In this sequence the first fill uses the intersection of the two rectangles. The second uses only the outer rectangle.</p>
+        <pre><code class="language-rust">let outer = Rect::new(40.0, 40.0, 220.0, 200.0);
+let inner = Rect::new(80.0, 40.0, 180.0, 180.0);
+
+scene.push_clip(outer, Affine::IDENTITY);
+scene.push_clip(inner, Affine::IDENTITY);
+scene.fill(FillDraw::new(top, color));
+scene.pop_clip();
+scene.fill(FillDraw::new(bottom, color));
+scene.pop_clip();</code></pre>
+        <p>A clip can remain active at the end of the scene. A clip pushed inside a layer must be popped before <a href="pop_layer.html"><code>pop_layer</code></a>. An outer clip stays active for the lifetime of the nested layer.</p>
+        <details>
+          <summary>Panics</summary>
+          <p>Panics if the clip stack is empty or the matching <a href="push_clip.html"><code>push_clip</code></a> occurred outside the current layer.</p>
+        </details>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L461-L468">View Scene::pop_clip on GitHub</a></p>
+      </div>
+      <a class="next" href="push_layer.html">Next · Scene::push_layer <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

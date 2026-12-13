@@ -20,11 +20,21 @@ use tokio::{
 };
 
 const MAIN: &str = include_str!("../../compiler/base/src/main.rs");
-const EXAMPLES: [&str; 4] = [
+const EXAMPLES: &[&str] = &[
     include_str!("../../public/examples/orbit.rs"),
     include_str!("../../public/examples/circle.rs"),
     include_str!("../../public/examples/sunset.rs"),
     include_str!("../../public/examples/text.rs"),
+    include_str!("../../public/examples/scene.rs"),
+    include_str!("../../public/examples/scene/rect.rs"),
+    include_str!("../../public/examples/fill.rs"),
+    include_str!("../../public/examples/stroke.rs"),
+    include_str!("../../public/examples/fill_blurred_rounded_rect.rs"),
+    include_str!("../../public/examples/glyph_run.rs"),
+    include_str!("../../public/examples/push_clip.rs"),
+    include_str!("../../public/examples/pop_clip.rs"),
+    include_str!("../../public/examples/push_layer.rs"),
+    include_str!("../../public/examples/pop_layer.rs"),
 ];
 
 // Only the published examples can occupy a slot. Never store a visitor's edits.

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Kurbo geometry for Vello GPU. Create rectangles, circles, arcs, Bézier curves and paths for fills, strokes and clips.">
+  <title>Shapes · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Shapes</h1>
+      <p class="lead">Vello GPU uses Kurbo shapes for <a href="scene/fill.html">fills</a>, <a href="scene/stroke.html">strokes</a> and <a href="scene/push_clip.html">clips</a>.</p>
+      <div class="prose">
+        <p>Pass a <code>Rect</code> or <code>&amp;Rect</code> directly. For other shapes, import <code>vello_gpu::kurbo::Shape</code>, call <code>shape.to_path(tolerance)</code> and pass the resulting <code>BezPath</code> by reference.</p>
+        <div class="topics"><a href="#closed">Closed shapes</a><a href="#curves">Lines and curves</a><a href="#paths">Paths</a><a href="#conversion">Path conversion</a></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select">
+          <select id="doc-example" aria-label="Shape example">
+            <optgroup label="Closed shapes">
+              <option value="scene/rect">Rect</option>
+              <option value="scene/rounded_rect">RoundedRect</option>
+              <option value="circle">Circle</option>
+              <option value="scene/circle_segment">CircleSegment</option>
+              <option value="scene/ellipse">Ellipse</option>
+              <option value="scene/triangle">Triangle</option>
+            </optgroup>
+            <optgroup label="Lines and curves">
+              <option value="scene/line">Line</option>
+              <option value="scene/arc">Arc</option>
+              <option value="scene/quad_bez">QuadBez</option>
+              <option value="scene/cubic_bez">CubicBez</option>
+            </optgroup>
+            <optgroup label="Paths">
+              <option value="scene/bez_path">BezPath</option>
+              <option value="scene/path_el">PathEl</option>
+              <option value="scene/path_seg">PathSeg</option>
+            </optgroup>
+          </select>
+          <svg><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <div class="workspace" data-example="scene/rect" data-title="Shapes"></div>
+
+      <div class="prose">
+        <h2 id="closed">Closed shapes</h2>
+        <p>Kurbo types are available through <code>vello_gpu::kurbo</code>. Constructors accept coordinate pairs such as <code>(40.0, 80.0)</code> for points. Angles are in radians. With the default scene axes, positive angles turn clockwise.</p>
+        <dl>
+          <dt><code>Rect</code></dt>
+          <dd><code>Rect::new(x0, y0, x1, y1)</code> takes two opposite corners. <code>Rect::from_origin_size((x, y), (width, height))</code> takes an origin and dimensions.</dd>
+          <dt><code>RoundedRect</code></dt>
+          <dd><code>rect.to_rounded_rect(radius)</code> uses one radius. <code>RoundedRect::new(x0, y0, x1, y1, radii)</code> also accepts four radii in top-left, top-right, bottom-right, bottom-left order.</dd>
+          <dt><code>Circle</code></dt>
+          <dd><code>Circle::new(center, radius)</code> takes a center point and a radius.</dd>
+          <dt><code>CircleSegment</code></dt>
+          <dd><code>CircleSegment::new(center, outer, inner, start, sweep)</code> defines the region between two circular arcs. An inner radius of zero produces a sector.</dd>
+          <dt><code>Ellipse</code></dt>
+          <dd><code>Ellipse::new(center, (rx, ry), rotation)</code> takes two radii and a rotation about the center.</dd>
+          <dt><code>Triangle</code></dt>
+          <dd><code>Triangle::new(a, b, c)</code> connects three points and closes the path.</dd>
+        </dl>
+
+        <h2 id="curves">Lines and curves</h2>
+        <dl>
+          <dt><code>Arc</code></dt>
+          <dd><code>Arc::new(center, (rx, ry), start, sweep, rotation)</code> traces part of an ellipse. A fill connects its endpoints with a straight edge. A stroke leaves it open.</dd>
+          <dt><code>Line</code></dt>
+          <dd><code>Line::new(start, end)</code> has zero area by itself. Use <a href="scene/stroke.html"><code>Scene::stroke</code></a> to draw a line.</dd>
+          <dt><code>QuadBez</code></dt>
+          <dd><code>QuadBez::new(start, control, end)</code> defines a quadratic Bézier curve with one control point.</dd>
+          <dt><code>CubicBez</code></dt>
+          <dd><code>CubicBez::new(start, control1, control2, end)</code> defines a cubic Bézier curve with two control points.</dd>
+        </dl>
+        <p><code>arc.to_path(tolerance)</code> starts a new subpath. To continue an existing path whose current point is at the arc’s start, use <code>path.extend(arc.append_iter(tolerance))</code>.</p>
+
+        <h2 id="paths">Paths</h2>
+        <p><code>BezPath::new()</code> creates an empty path. Start each subpath with <code>move_to</code>. Add lines, quadratic curves and cubic curves with <code>line_to</code>, <code>quad_to</code> and <code>curve_to</code>. Fills implicitly close open subpaths. Use <code>close_path()</code> when the outline should also have a joined seam.</p>
+        <dl>
+          <dt><code>PathEl</code></dt>
+          <dd><code>[PathEl; N]</code> and <code>&amp;[PathEl]</code> implement <code>Shape</code>. Start with <code>PathEl::MoveTo</code> and convert the elements with <code>to_path</code>.</dd>
+          <dt><code>PathSeg</code></dt>
+          <dd><code>PathSeg::Line</code>, <code>PathSeg::Quad</code> and <code>PathSeg::Cubic</code> each describe one complete segment. Convert a single segment with <code>to_path</code> or combine segments with <code>BezPath::from_path_segments(segments.into_iter())</code>.</dd>
+          <dt>SVG path data</dt>
+          <dd><code>BezPath::from_svg("M40 40 L200 40 L120 160 Z")</code> parses the contents of an SVG path’s <code>d</code> attribute and returns a <code>Result</code>.</dd>
+        </dl>
+
+        <h2 id="conversion">Path conversion</h2>
+        <p><code>DrawShape</code> has two variants, <code>Rect(Rect)</code> and <code>Path(&amp;BezPath)</code>. A direct rectangle can use the <a href="scene/fill.html#fast-paths">rectangle fast paths</a>. Converting it to a path gives access to its individual segments.</p>
+        <p>For types that implement <a href="https://docs.rs/kurbo/0.13.1/kurbo/trait.Shape.html"><code>Shape</code></a>, the tolerance in <code>to_path(tolerance)</code> controls curve approximation in local coordinates. A smaller tolerance can produce more segments.</p>
+        <p>Reuse a path across draws when the geometry stays the same. Filling before stroking keeps the full stroke visible.</p>
+        <pre><code class="language-rust">use vello_gpu::kurbo::{Circle, Shape, Stroke};
+use vello_gpu::peniko::Color;
+use vello_gpu::{FillDraw, Scene, StrokeDraw};
+
+pub fn draw(scene: &amp;mut Scene) {
+    let circle = Circle::new((120.0, 120.0), 80.0);
+    let path = circle.to_path(0.1);
+    let stroke = Stroke::new(6.0);
+    let fill = Color::from_rgb8(198, 188, 255);
+    let outline = Color::from_rgb8(95, 73, 235);
+
+    scene.fill(FillDraw::new(&amp;path, fill));
+    scene.stroke(StrokeDraw::new(&amp;path, &amp;stroke, outline));
+}</code></pre>
+      </div>
+      <a class="next" href="text.html">Next · Draw text <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

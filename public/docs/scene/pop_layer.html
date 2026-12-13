@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scene::pop_layer — Closes the current layer and composites its contents into the parent layer.">
+  <title>Scene::pop_layer · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/vendor/monaco.css">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+  <script type="module" src="/app.js?v=3"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article class="reference">
+      <h1>Scene::pop_layer</h1>
+      <p class="lead">Closes the current layer and composites its contents into the parent layer.</p>
+      <div class="prose">
+        <pre><code class="language-rust">pub fn pop_layer(&amp;mut self)</code></pre>
+        <p>Call <code>scene.pop_layer()</code> after the last draw in the group. Later draws use the parent layer’s settings. Nested layers close in the reverse order of their <a href="push_layer.html"><code>push_layer</code></a> calls.</p>
+      </div>
+
+      <div class="toolbar">
+        <strong class="live">Example</strong>
+      </div>
+      <div class="workspace" data-example="pop_layer" data-title="Scene::pop_layer"></div>
+
+      <div class="prose">
+        <h2 id="nesting">Layers and clips</h2>
+        <p>Close every explicit clip opened inside the layer before closing the layer itself. A clip supplied with <code>Layer::with_clip</code> closes with its layer.</p>
+        <pre><code class="language-rust">let clip = Rect::new(80.0, 40.0, 200.0, 160.0);
+
+scene.push_layer(layer, Affine::IDENTITY);
+scene.push_clip(clip, Affine::IDENTITY);
+scene.fill(FillDraw::new(a, color));
+scene.pop_clip();
+scene.pop_layer();
+
+scene.fill(FillDraw::new(b, color));</code></pre>
+        <p>An outer layer still applies its settings when it closes. With two nested layers at 50% opacity and normal source-over blending, an opaque shape in the inner layer contributes 25% opacity over a transparent background.</p>
+        <details>
+          <summary>Panics</summary>
+          <p>Panics if there is no open layer or if a clip pushed inside the layer is still active. Call <a href="pop_clip.html"><code>scene.pop_clip()</code></a> for each such clip before closing the layer.</p>
+        </details>
+        <p><a href="https://github.com/linebender/vello/blob/main/vello_gpu/src/scene.rs#L729-L736">View Scene::pop_layer on GitHub</a></p>
+      </div>
+      <a class="next" href="../shapes.html">Next · Shapes <span>→</span></a>
+    </article>
+  </main>
+</body>
+</html>

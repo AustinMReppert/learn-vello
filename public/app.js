@@ -5,8 +5,9 @@ import { enableSharing, readScene } from './share.js';
 
 const $ = selector => document.querySelector(selector);
 const example = $('#example');
+const docExample = $('#doc-example');
 const liveExample = $('.workspace').dataset.example;
-const exampleName = () => liveExample || example.value;
+const exampleName = () => docExample?.value || liveExample || example.value;
 const run = $('#run');
 const sourceActions = document.querySelectorAll('#reset, #copy, #download, #share, #suggest');
 const loading = $('#loading');
@@ -64,7 +65,7 @@ stats.onclick = () => {
 function preview() {
   const frame = document.createElement('iframe');
   setStatus('busy', 'Starting');
-  frame.title = (example?.selectedOptions[0].text ?? $('.workspace').dataset.title) + ' preview';
+  frame.title = ((docExample || example)?.selectedOptions[0].text ?? $('.workspace').dataset.title) + ' preview';
   frame.sandbox = 'allow-scripts';
   frame.addEventListener('load', () => {
     frame.contentWindow?.postMessage(lastSuccess.result.code, '*');
@@ -153,6 +154,8 @@ async function compile() {
 
 async function loadExample() {
   const id = ++loadId;
+  clearTimeout(timer);
+  timer = null;
   request?.abort();
   request = null;
   queued = false;
@@ -217,6 +220,7 @@ function connectSteps() {
   buttons[0].click();
 }
 
+docExample?.addEventListener('change', loadExample);
 if (example) {
   enableSharing(editor);
   const fromLink = () => {
