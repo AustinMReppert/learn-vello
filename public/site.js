@@ -31,6 +31,7 @@ if (docs) {
   const nav = document.querySelector('.docs-nav');
   nav.innerHTML = `
     <a href="/docs/">Overview</a>
+    <a href="/docs/installation.html">Installation</a>
     <a href="/docs/getting-started.html">Getting started</a>
     <a href="/docs/orbit.html">Draw an orbit</a>
     <a href="/docs/text.html">Text</a>`;

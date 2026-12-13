@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Add Vello GPU to a Rust project and choose Cargo features for desktop or WebGL2.">
+  <title>Installation · Vello GPU Docs</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script type="module" src="/site.js" blocking="render"></script>
+</head>
+<body class="docs">
+  <header class="site-header"></header>
+  <main>
+    <nav class="docs-nav" aria-label="Documentation"></nav>
+    <article>
+      <h1>Installation</h1>
+      <p class="lead">Add this line under <code>[dependencies]</code> in your project’s <code>Cargo.toml</code>.</p>
+      <section class="prose">
+        <pre><code>vello_gpu = { git = "https://github.com/linebender/vello.git", branch = "main" }</code></pre>
+        <p>These tutorials start with a <code>Scene</code> provided by the playground. We won’t cover creating a <code>Scene</code>, opening a window with <code>winit</code>, or initializing <code>wgpu</code>. For those steps, see Linebender’s <a href="https://github.com/linebender/vello/tree/main/vello_gpu/examples/winit">winit example</a>.</p>
+        <p>To use WebGL2 without <code>wgpu</code>, add <code>default-features = false</code> and <code>features = ["webgl"]</code> to the dependency above. See Linebender’s <a href="https://github.com/linebender/vello/tree/main/vello_gpu/examples/native_webgl">native_webgl example</a> for browser setup.</p>
+
+        <h2 id="feature-flags">Feature Flags</h2>
+        <ul>
+          <li><code>wgpu</code> (enabled by default): Enables the GPU rendering backend via wgpu and includes the required Vello GPU shaders.</li>
+          <li><code>wgpu_default</code> (enabled by default): Enables wgpu with its default hardware backends (such as Vulkan, Metal, and DX12).</li>
+          <li><code>text</code> (enabled by default): Enables glyph rendering (<a href="https://docs.rs/vello_gpu/latest/vello_gpu/struct.Scene.html#method.glyph_run"><code>Scene::glyph_run</code></a>).</li>
+          <li><code>all_shader_features</code> (enabled by default): Enables all optional shader features.</li>
+          <li><code>blurred_rounded_rect</code> (enabled by default): Enables rendering of blurred rounded rectangles.</li>
+          <li><code>full_image_support</code> (enabled by default): If this feature is disabled, only external textures using <code>TextureRegion::Full</code> and pixmap images using <code>Extend::Pad</code> are supported, with nearest or bilinear sampling and opacity. This includes bitmap glyphs drawn without glyph atlas caching. Enabling this feature also adds support for repeated and reflected pixmap images, glyph atlas caching, bicubic sampling, cropped external textures, and colored or alpha-mask tints.</li>
+          <li><code>gradient_sweep</code> (enabled by default): Enables rendering of sweep gradients</li>
+          <li><code>wgpu_external_texture</code> (enabled by default): Adds a WGSL <code>texture_external</code> binding when the wgpu device has <code>wgpu::Features::EXTERNAL_TEXTURE</code> enabled, so <code>wgpu::ExternalTexture</code>s (e.g. multi-planar YCbCr video frames) can be bound with <code>TextureBindings::insert_wgpu_external_texture</code>. Other images are not affected.</li>
+          <li><code>webgl</code>: Enables the WebGL rendering backend for browser support, using GLSL shaders for compatibility.</li>
+        </ul>
+        <p>If you need to customize the set of enabled wgpu features, disable this crate's default features then enable its <code>wgpu</code> feature. You can then depend on wgpu directly, setting the specific features you require. Don't forget to also disable wgpu's default features.</p>
+        <p><small>From the <a href="https://github.com/linebender/vello/tree/main/vello_gpu#feature-flags">Vello GPU README</a>.</small></p>
+      </section>
+      <a class="next" href="getting-started.html">Next · Getting started <span>→</span></a>
+    </article>
+  </main>
+</body>
+<!-- Feature Flags section from vello_gpu/README.md
+Copyright 2020 the Vello Authors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+-->
+</html>
