@@ -1,0 +1,25 @@
+[package]
+name = "browser-analyzer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+intern = { package = "ra_ap_intern", version = "=0.0.370" }
+ide = { package = "ra_ap_ide", version = "=0.0.370" }
+ide_db = { package = "ra_ap_ide_db", version = "=0.0.370" }
+base_db = { package = "ra_ap_base_db", version = "=0.0.370" }
+cfg = { package = "ra_ap_cfg", version = "=0.0.370" }
+vfs = { package = "ra_ap_vfs", version = "=0.0.370" }
+triomphe = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 1
+codegen-units = 64
+strip = true
+debug-assertions = false

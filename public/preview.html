@@ -206,21 +206,18 @@
     addEventListener('error', event => report(event.message));
     addEventListener('unhandledrejection', event => report(event.reason));
     addEventListener('message', async event => {
-      if (parent === window || event.source !== parent || event.origin !== new URL(document.URL).origin) return;
+      if (parent === window || event.source !== parent || event.origin !== new URL(document.baseURI).origin) return;
       if (typeof event.data?.showStats === 'boolean') {
         showStats = event.data.showStats;
         syncStats();
         return;
       }
-      if (loading || typeof event.data !== 'string') return;
+      if (loading || typeof event.data?.js !== 'string' || !(event.data.wasm instanceof Uint8Array)) return;
       loading = true;
-      const url = URL.createObjectURL(new Blob([event.data], { type: 'text/javascript' }));
+      const url = URL.createObjectURL(new Blob([event.data.js], { type: 'text/javascript' }));
       try {
         const app = await import(url);
-        const bytes = Uint8Array.fromBase64
-          ? Uint8Array.fromBase64(app.wasm)
-          : Uint8Array.from(atob(app.wasm), c => c.charCodeAt(0));
-        await app.default({ module_or_path: bytes });
+        await app.default({ module_or_path: event.data.wasm });
         Preview = app.Preview;
         resize();
         new ResizeObserver(resize).observe(canvas);
@@ -231,6 +228,8 @@
         URL.revokeObjectURL(url);
       }
     });
+    // Ask for the module only after this sandbox has installed its listener.
+    if (parent !== window) parent.postMessage({ ready: true }, '*');
   </script>
 </body>
 </html>

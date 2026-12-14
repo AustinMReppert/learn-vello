@@ -1,58 +1,70 @@
-import { editor as editorApi, languages, MarkerSeverity, Range } from './vendor/monaco.js';
+import { languages, Range } from './vendor/monaco.js';
 
-const allowed = new WeakSet();
-let ready;
-let revision;
-let timer;
 const status = document.querySelector('.language');
-let enabled = true;
-let retry;
-let generation = 0;
+let worker;
+let ready;
+let nextId = 0;
+const pending = new Map();
 
 function showStatus(label, title) {
   status.lastChild.textContent = label;
   status.title = title;
 }
 
-async function post(body, token) {
-  if (!enabled || token?.isCancellationRequested) return;
-  const controller = new AbortController();
-  const cancel = token?.onCancellationRequested(() => controller.abort());
-  try {
-    const response = await fetch('/analysis', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body), signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(await response.text());
-    return await response.json();
-  } catch (error) {
-    if (enabled && error.name !== 'AbortError' && !retry) {
-      showStatus('Reconnecting…', 'Rust analysis unavailable. Retrying in a few seconds.');
-      ready = undefined;
-      retry = setTimeout(() => {
-        retry = undefined;
-        if (enabled) prepare();
-      }, 5000);
-    }
-  } finally {
-    cancel?.dispose();
+function stop(error) {
+  worker?.terminate();
+  worker = ready = undefined;
+  for (const finish of pending.values()) finish();
+  pending.clear();
+  status.setAttribute('aria-pressed', 'false');
+  if (error) {
+    console.error('rust-analyzer', error);
+    showStatus('Retry IntelliSense', error);
+  } else {
+    showStatus('Analysis off', 'Resume local rust-analyzer');
   }
 }
 
-// A shared link is never sent to the language server until Run is pressed.
+function start() {
+  status.setAttribute('aria-pressed', 'true');
+  showStatus('Indexing Rust…', 'Loading rust-analyzer and Vello in the browser');
+  worker = new Worker('/analyzer.worker.js', { type: 'module' });
+  ready = new Promise(resolve => pending.set(0, resolve));
+  worker.onerror = event => stop(event.message || 'Could not start rust-analyzer.');
+  worker.onmessage = ({ data }) => {
+    if (data.error) return stop(data.error);
+    if (data.revision) {
+      showStatus('rust-analyzer', 'Running in this browser. Click to pause. Vello ' + data.revision.slice(0, 8));
+      pending.get(0)(true);
+      pending.delete(0);
+      return;
+    }
+    pending.get(data.id)?.(data.result);
+    pending.delete(data.id);
+  };
+}
+
+// The worker owns one incremental Rust database. Only source snapshots and
+// editor positions cross the worker boundary, including for unsaved code.
 async function query(feature, model, position, token, completion) {
-  if (!enabled || !allowed.has(model) || !ready) return;
+  if (!worker || token?.isCancellationRequested) return;
+  const session = worker;
   const version = model.getVersionId();
-  const session = generation;
-  const current = () => enabled && session === generation && !token?.isCancellationRequested && !model.isDisposed();
   const code = model.getValue();
+  const current = () => worker === session && !token?.isCancellationRequested && !model.isDisposed();
   if (!await ready || !current()) return;
-  const result = await post({
-    feature, code, completion,
-    line: position && position.lineNumber - 1, character: position && position.column - 1,
-  }, token);
-  // Monaco filters a pending completion list as more letters are typed. Its
-  // cancellation token tells us when that suggestion session has actually ended.
+  const id = ++nextId;
+  const result = await new Promise(resolve => {
+    const cancel = token?.onCancellationRequested(() => {
+      pending.delete(id);
+      resolve();
+    });
+    pending.set(id, value => { cancel?.dispose(); resolve(value); });
+    worker.postMessage({ id, request: {
+      feature, code, completion, line: position.lineNumber - 1, character: position.column - 1,
+    } });
+  });
+  // Monaco filters suggestions as the user types more of the same identifier.
   if (current() && (feature === 'completion' || model.getVersionId() === version)) return result;
 }
 
@@ -140,70 +152,16 @@ const completions = {
     const { model, position, version, key } = item.resolve;
     if (model.isDisposed() || model.getVersionId() !== version) return item;
     const result = await query('resolve', model, position, token, key);
-    if (result) Object.assign(item, details(result));
+    if (result) item.additionalTextEdits.push(...details(result).additionalTextEdits);
     return item;
   },
 };
 
-const severity = [null, MarkerSeverity.Error, MarkerSeverity.Warning, MarkerSeverity.Info, MarkerSeverity.Hint];
-function check(model) {
-  clearTimeout(timer);
-  if (!model || !allowed.has(model)) return;
-  editorApi.setModelMarkers(model, 'rust-analyzer', []);
-  if (!enabled) return;
-  timer = setTimeout(async () => {
-    const result = await query('diagnostic', model);
-    if (!result) return;
-    const markers = result.items.map(item => ({
-      ...range(item.range), source: 'rust-analyzer', message: item.message,
-      severity: severity[item.severity] ?? MarkerSeverity.Info,
-    }));
-    editorApi.setModelMarkers(model, 'rust-analyzer', markers);
-  }, 350);
-}
-
-function prepare() {
-  const session = ++generation;
-  showStatus('Indexing Rust…', 'Loading rust-analyzer and Vello dependencies');
-  ready = post({ feature: 'prepare' }).then(result => {
-    if (!enabled || session !== generation) return false;
-    if (result?.ready) {
-      showStatus('rust-analyzer', 'Edits are sent to the Rust analyzer while you type. Click to pause. Vello ' + revision.slice(0, 8));
-    }
-    return result?.ready;
-  });
-}
-
-export function installAnalyzer(editor) {
+export function installAnalyzer() {
   languages.registerHoverProvider('rust', hover);
   languages.registerCompletionItemProvider('rust', completions);
   languages.registerSignatureHelpProvider('rust', signatureHelp);
   languages.registerDefinitionProvider('rust', definition);
-  editor.onDidChangeModelContent(() => check(editor.getModel()));
-  editor.onDidChangeModel(() => check(editor.getModel()));
-
-  status.onclick = () => {
-    enabled = !enabled;
-    status.setAttribute('aria-pressed', String(enabled));
-    clearTimeout(retry);
-    retry = undefined;
-    generation++;
-    if (!enabled) {
-      ready = undefined;
-      showStatus('Analysis off', 'Click to send edits to rust-analyzer for IntelliSense');
-    } else if (revision) {
-      prepare();
-    } else {
-      showStatus('Rust 2024', 'Press Run to start Rust analysis');
-    }
-    check(editor.getModel());
-  };
-
-  return (model, nextRevision) => {
-    allowed.add(model);
-    const changed = revision !== nextRevision;
-    revision = nextRevision;
-    if (enabled && (changed || !ready && !retry)) prepare();
-    check(model);
-  };
+  status.onclick = () => worker ? stop() : start();
+  start();
 }

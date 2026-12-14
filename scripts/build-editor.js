@@ -40,3 +40,17 @@ await build({
   outfile: out + '/prism-rust.js',
 });
 await copyFile('node_modules/prismjs/LICENSE', out + '/prism-LICENSE.txt');
+
+// The last helper thread can remain blocked at process exit. Replacements
+// must start without another network request, even with the HTTP cache off.
+const thread = await build({
+  ...options,
+  entryPoints: ['compiler/browser/thread.js'],
+  write: false,
+});
+await build({
+  ...options,
+  entryPoints: ['@bjorn3/browser_wasi_shim'],
+  footer: { js: 'export const threadSource = ' + JSON.stringify(thread.outputFiles[0].text) + ';' },
+  outfile: out + '/wasi.js',
+});

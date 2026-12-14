@@ -1,50 +1,68 @@
-name: Deploy to production
+name: Deploy to GitHub Pages
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# The EC2 service pulls main independently. This check needs no repository or AWS access.
-permissions: {}
+permissions:
+  contents: read
+
 concurrency:
-  group: learn-vello-production
-  cancel-in-progress: true
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  verify:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
-      - name: Wait for the server to publish this commit
-        shell: bash
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install WebAssembly targets
         run: |
-          for attempt in {1..125}; do
-            live=$(curl --max-time 8 -fsS https://learn-vello.com/version.txt || true)
-            if [[ "$live" == "$GITHUB_SHA" ]]; then
-              echo "Live at https://learn-vello.com/ ($live)"
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "::error::The server did not publish this commit. Check the learn-vello-deploy journal."
-          exit 1
-      - name: Verify public pages and WebAssembly compilation
-        shell: bash
+          rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown --component rust-src
+          rustup toolchain install stable --profile minimal --target wasm32-wasip1
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/browser/build
+            compiler/browser/analyzer/target
+            compiler/browser/bindgen/target
+          key: pages-${{ runner.os }}-${{ hashFiles('compiler/**/Cargo.lock', 'scripts/build-compiler.js') }}
+      - run: npm ci
+      - run: npm run build:compiler
+      - run: npm run build:pages
+      - name: Check the static playground and IntelliSense
+        env:
+          SITE_ORIGIN: http://127.0.0.1:5101
         run: |
-          set -euo pipefail
-          curl -fsS https://learn-vello.com/ | grep -F 'Vello GPU Playground' >/dev/null
-          curl -fsS https://learn-vello.com/docs/ | grep -F 'class="docs-nav"' >/dev/null
-          curl -fsS https://learn-vello.com/docs/installation.html | grep -F '<h1>Installation</h1>' >/dev/null
-          curl -fsS https://learn-vello.com/docs/scene.html | grep -F 'data-example="scene"' >/dev/null
-          curl -fsS https://learn-vello.com/docs/text.html | grep -F 'data-example="text"' >/dev/null
-          curl -fsS https://learn-vello.com/examples/orbit.rs |
-            jq -Rs '{code: .}' |
-            curl -fsS --max-time 90 -H 'Content-Type: application/json' --data-binary @- https://learn-vello.com/compile |
-            jq -e '.success and (.code | contains("export class Preview"))' >/dev/null
-      - name: Verify Rust analysis against Vello
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fsS --max-time 150 -H 'Origin: https://learn-vello.com' -H 'Content-Type: application/json' \
-            --data '{"feature":"hover","code":"pub fn draw(s: &mut vello_gpu::Scene) {}","line":0,"character":32}' \
-            https://learn-vello.com/analysis | jq -e '.contents.value | contains("vello_gpu")' >/dev/null
+          python3 -m http.server 5101 --bind 127.0.0.1 --directory target/pages > /dev/null 2>&1 &
+          trap 'kill "$!"' EXIT
+          npm run test:browser
+          npm run test:analyzer
+          echo "$GITHUB_SHA" > target/pages/version.txt
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish learn-vello.com
+        id: deployment
+        uses: actions/deploy-pages@v5

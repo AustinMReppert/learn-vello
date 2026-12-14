@@ -31,7 +31,7 @@ document.querySelector('.workspace').innerHTML = `
     </div>
     <div id="source"></div>
     <div class="panel-foot">
-      <button type="button" class="language" aria-label="Live Rust analysis" aria-pressed="true" title="Send edits to rust-analyzer as you type. Click to pause."><span class="rust-dot"></span>Rust 2024</button>
+      <button type="button" class="language" aria-label="Live Rust analysis" aria-pressed="true" title="Rust IntelliSense runs in this browser"><span class="rust-dot"></span>Indexing Rust…</button>
       <button id="suggest" title="Show code suggestions (Ctrl+Space)">Suggest <kbd>Ctrl+Space</kbd></button>
       <span id="position">Ln 1, Col 1</span>
     </div>

@@ -1,7 +1,22 @@
 import './site.js';
 import './workspace.js?v=3';
-import { configureRust, editor, openExample, setEditorTheme, showDiagnostics } from './editor.js?v=3';
 import { enableSharing, readScene } from './share.js';
+
+// Pages can't set the isolation headers rustc needs. Load the editor only
+// after the worker controls the document. Hosts with headers skip this step.
+if (!self.crossOriginIsolated && window === top && navigator.serviceWorker &&
+    !navigator.serviceWorker.controller) {
+  try {
+    await navigator.serviceWorker.register('/isolation.worker.js');
+    await navigator.serviceWorker.ready;
+    location.reload();
+    await new Promise(() => {}); // The next document starts the editor.
+  } catch (error) {
+    // Keep editing available even if the browser blocks service workers.
+    console.warn('Cannot enable browser compilation', error);
+  }
+}
+const { editor, openExample, setEditorTheme, showDiagnostics } = await import('./editor.js?v=3');
 
 const $ = selector => document.querySelector(selector);
 const example = $('#example');
@@ -17,23 +32,57 @@ const status = $('#status');
 const log = $('#console');
 let original = '';
 let lastSuccess;
-let lastBuild;
-let request;
+let pendingPreview;
+let autoCompile = false;
+let compiling = false;
 let timer;
 let queued = false;
 let sharedHash = '';
 let loadedHash = '';
 let loadId = 0;
+let compiler;
+let previewHTML;
 
-// Keep at most one live build running and one newer edit waiting.
-if (liveExample) {
-  editor.onDidChangeModelContent(() => {
-    clearTimeout(timer);
-    queued = false;
-    setStatus('busy', 'Edited');
-    timer = setTimeout(compile, 650);
+// Keep rustc and the static libraries in memory across edits and scene switches.
+function buildScene(code, stale) {
+  if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
+    throw new Error('The browser compiler requires a cross-origin isolated page. Use localhost or HTTPS with COOP and COEP headers.');
+  }
+  return new Promise((resolve, reject) => {
+    function progress(message) {
+      if (stale()) return;
+      loading.textContent = message + '…';
+      setStatus('busy', message);
+    }
+    if (!compiler) {
+      progress('Loading Rust compiler');
+      compiler = new Worker('/compiler.worker.js', { type: 'module' });
+    }
+    compiler.onerror = event => {
+      compiler.terminate();
+      compiler = null;
+      reject(new Error(event.message || 'Failed to start the compiler worker.'));
+    };
+    compiler.onmessage = ({ data }) => {
+      if (data.status) return progress(data.status);
+      compiler.onmessage = compiler.onerror = null;
+      if (data.error) reject(new Error(data.error));
+      else resolve(data.result);
+    };
+    compiler.postMessage(code);
   });
 }
+
+// Keep one build running and queue only the latest edit after typing pauses.
+editor.onDidChangeModelContent(() => {
+  if (!autoCompile) return;
+  clearTimeout(timer);
+  queued = false;
+  discardPreview();
+  $('#reload').disabled = true;
+  setStatus('busy', 'Edited');
+  timer = setTimeout(compile, 300);
+});
 
 function showConsole(open) {
   log.hidden = !open;
@@ -59,34 +108,54 @@ stats.onclick = () => {
   showStats = !showStats;
   stats.setAttribute('aria-pressed', showStats);
   stats.title = showStats ? 'Hide performance data' : 'Show performance data';
-  output.firstChild?.contentWindow?.postMessage({ showStats }, '*');
+  for (const frame of output.children) frame.contentWindow?.postMessage({ showStats }, '*');
 };
 
-function preview() {
+function discardPreview() {
+  clearTimeout(pendingPreview?.timeout);
+  pendingPreview?.frame.remove();
+  pendingPreview = undefined;
+}
+
+// Keep the previous canvas visible until the new one has rendered its first frame.
+function preview(build) {
   const frame = document.createElement('iframe');
+  const timeout = setTimeout(() => {
+    discardPreview();
+    fail('Preview timed out', 'The preview did not draw a frame. Press Run to retry.');
+  }, 30000);
+  pendingPreview = { frame, build, timeout };
   setStatus('busy', 'Starting');
+  frame.style.cssText = 'position:absolute;inset:0;opacity:0;pointer-events:none';
   frame.title = ((docExample || example)?.selectedOptions[0].text ?? $('.workspace').dataset.title) + ' preview';
   frame.sandbox = 'allow-scripts';
-  frame.addEventListener('load', () => {
-    frame.contentWindow?.postMessage(lastSuccess.result.code, '*');
-    if (showStats) frame.contentWindow?.postMessage({ showStats }, '*');
-  }, { once: true });
-  frame.src = '/preview.html';
-  output.replaceChildren(frame);
-  loading.hidden = false;
+  frame.srcdoc = previewHTML;
+  loading.hidden = Boolean(output.firstChild);
+  output.append(frame);
   loading.classList.remove('failed');
   loading.textContent = 'Starting preview…';
-  $('#reload').disabled = false;
+  $('#reload').disabled = true;
 }
 
 window.addEventListener('message', event => {
-  if (!output.firstChild || event.source !== output.firstChild.contentWindow || run.disabled || timer) return;
-  if (event.data?.error) {
+  const frame = pendingPreview?.frame ?? output.firstChild;
+  if (!frame || event.source !== frame.contentWindow || compiling || timer) return;
+  if (event.data?.ready && pendingPreview) {
+    frame.contentWindow.postMessage(pendingPreview.build.result.code, '*');
+    if (showStats) frame.contentWindow.postMessage({ showStats }, '*');
+  } else if (event.data?.error) {
+    discardPreview();
     fail('Render failed', String(event.data.error));
-    loading.hidden = false;
-  } else if (event.data?.running) {
+    $('#reload').disabled = lastSuccess?.source !== editor.getValue();
+  } else if (event.data?.running && pendingPreview) {
+    clearTimeout(pendingPreview.timeout);
+    lastSuccess = pendingPreview.build;
+    pendingPreview = undefined;
+    if (output.firstChild !== frame) output.firstChild.remove();
+    frame.removeAttribute('style');
     loading.hidden = true;
-    setStatus('success', lastBuild);
+    $('#reload').disabled = false;
+    setStatus('success', lastSuccess.duration);
   }
 });
 
@@ -94,18 +163,19 @@ async function compile() {
   if (!editor.getModel()) return;
   clearTimeout(timer);
   timer = null;
-  if (request) {
+  if (compiling) {
     queued = true;
     return;
   }
+  discardPreview();
   const model = editor.getModel();
   const version = model.getVersionId();
-  request = new AbortController();
-  const { signal } = request;
-  const stale = () => signal.aborted || (liveExample && model.getVersionId() !== version);
+  compiling = true;
+  const id = loadId;
+  const stale = () => id !== loadId || model !== editor.getModel() || model.getVersionId() !== version;
   const start = performance.now();
   run.disabled = $('#reload').disabled = true;
-  loading.hidden = Boolean(liveExample && output.firstChild);
+  loading.hidden = Boolean(output.firstChild);
   loading.classList.remove('failed', 'ready');
   loading.textContent = 'Compiling…';
   log.textContent = 'Compiling the Vello GPU scene to WebAssembly…';
@@ -113,51 +183,43 @@ async function compile() {
   setStatus('busy', 'Compiling');
   try {
     const code = model.getValue();
-    const headers = { 'Content-Type': 'application/json' };
-    if (lastSuccess?.source === code) headers['X-Vello-Revision'] = lastSuccess.result.revision;
-    const response = await fetch('/compile', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ code }),
-      signal
-    });
-    if (!response.ok) throw new Error(await response.text());
-    const reused = response.status === 204;
-    const result = reused ? lastSuccess.result : await response.json();
+    const reused = lastSuccess?.source === code;
+    if (!previewHTML) {
+      const response = await fetch('/preview.html');
+      if (!response.ok) throw new Error('Could not load the preview.');
+      previewHTML = await response.text();
+      if (stale()) return;
+    }
+    const result = reused ? lastSuccess.result : await buildScene(code, stale);
     if (stale()) return;
-    configureRust(model, result.revision);
     showDiagnostics(model, version, result.stderr);
-    const details = (result.stderr + result.stdout).trim();
-    const versionInfo = 'Vello GPU · main @ ' + result.revision + '\n';
+    const details = result.stderr.trim();
+    const versionInfo = 'Browser rustc · Vello GPU · main @ ' + result.revision + '\n';
     if (!result.success) {
-      fail('Build failed', versionInfo + (details || result.exitDetail));
+      fail('Build failed', versionInfo + (details || 'The browser compiler exited without a diagnostic.'));
       return;
     }
     log.textContent = versionInfo + details;
-    lastBuild = (reused ? 'Reused in ' : 'Compiled in ') + ((performance.now() - start) / 1000).toFixed(2) + 's';
-    lastSuccess = { source: code, result };
-    preview();
+    const duration = (reused ? 'Reused in ' : 'Compiled in ') + ((performance.now() - start) / 1000).toFixed(2) + 's';
+    preview({ source: code, result, duration });
   } catch (error) {
     if (!stale()) fail('Compiler unavailable', error.message);
   } finally {
-    if (!signal.aborted) {
-      request = null;
-      run.disabled = false;
-      $('#reload').disabled = !lastSuccess;
-      if (queued) {
-        queued = false;
-        compile();
-      }
+    compiling = false;
+    if (id === loadId) run.disabled = false;
+    if (queued) {
+      queued = false;
+      compile();
     }
   }
 }
 
 async function loadExample() {
   const id = ++loadId;
+  autoCompile = false;
+  discardPreview();
   clearTimeout(timer);
   timer = null;
-  request?.abort();
-  request = null;
   queued = false;
   const name = exampleName();
   loading.hidden = false;
@@ -194,6 +256,7 @@ async function loadExample() {
       log.textContent = 'Shared scene loaded. Press Run to compile.';
       return;
     }
+    autoCompile = true;
     compile();
   } catch (error) {
     if (id === loadId) fail(name === 'shared' ? 'Cannot open shared scene' : 'Cannot load example', error.message);
@@ -255,12 +318,13 @@ $('#reset').onclick = () => {
   else compile();
 };
 run.onclick = () => {
+  autoCompile = true;
   compile();
   if (matchMedia('(max-width: 850px)').matches) $('.preview').scrollIntoView({ block: 'start' });
 };
 $('#reload').onclick = () => {
   showConsole(false);
-  preview();
+  preview(lastSuccess);
 };
 $('#console-toggle').onclick = () => showConsole(log.hidden);
 $('#expand').onclick = () => {

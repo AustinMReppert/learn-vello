@@ -4,4 +4,4 @@
 *.timer text eol=lf
 *.ttf binary
 compiler/base/cargo-wasm text eol=lf
-compiler/base/Dockerfile text eol=lf
+compiler/browser/Dockerfile text eol=lf

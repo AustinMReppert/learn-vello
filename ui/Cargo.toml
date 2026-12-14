@@ -5,11 +5,9 @@ edition = "2024"
 publish = false
 
 [dependencies]
-axum = "0.8"
-base64 = "0.22"
-orchestrator = { path = "../compiler/base/orchestrator" }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1"
-percent-encoding = "2"
-tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "fs", "sync", "time"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 tower-http = { version = "0.7", features = ["compression-gzip", "fs"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

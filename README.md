@@ -4,60 +4,64 @@
 
 This playground is not an official Linebender project.
 
-Edit a Rust function in [Monaco](https://github.com/microsoft/monaco-editor) and see it draw on a full-size canvas. The server compiles scenes to WebAssembly with [vello_gpu on main](https://github.com/linebender/vello/tree/main/vello_gpu). Vello’s WebGL2 backend runs in the browser.
+Edit a Rust function in [Monaco](https://github.com/microsoft/monaco-editor) and see it draw on a WebGL2 canvas. Rust compilation, linking, binding generation and IntelliSense run in browser workers. The [web server](ui/src/main.rs) serves static files. Your edits stay in the tab.
 
 ## Start the site
 
-Use Git, stable Rust, Node.js 20 or newer, and a browser with WebGL2 hardware acceleration. From the project root, run `npm ci` once. This bundles the editor into `public/vendor/`. Use `npm run build` to rebuild it. Changes to the rest of `public/` only need a refresh.
-
-For isolated builds, use Docker with Linux containers. The server prepares the compiler image on the first run. You can prebuild it with `bash compiler/build.sh`.
+Use Git, rustup, Node.js 20 or newer and a desktop browser with WebGL2 and shared WebAssembly memory. From the project root, run
 
 ```sh
+rustup toolchain install stable --profile minimal --target wasm32-wasip1
+rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown --component rust-src
+npm ci
+npm run build:compiler
 cargo run --locked --manifest-path ui/Cargo.toml
 ```
 
-The Docker backend runs two builds at a time. Up to four more can wait for 15 seconds. Each scene gets one CPU, 2 GiB of memory and 30 seconds to compile. Preparing dependencies for a new Vello commit happens separately. To use [gVisor](https://gvisor.dev/docs/user_guide/quick_start/docker/), install its Docker runtime and set `VELLO_DOCKER_RUNTIME=runsc` on the server.
+Open [the playground](http://127.0.0.1:5001/) or an [editable docs example](http://127.0.0.1:5001/docs/scene/fill.html). Both recompile 300 ms after you pause typing. **Run** or **Ctrl+Enter** (**⌘+Enter** on macOS) starts a build immediately. The previous preview stays visible until a new scene renders successfully. **Download** saves the current `scene.rs`.
 
-For trusted local code, you can instead build directly on the host.
+The first build of the site takes several minutes. `npm ci` bundles the editor and WASI runtime. Use `npm run build` after changing those bundles. Run `npm run build:compiler` to refresh the compiler, renderer, analyzer or Vello dependencies. Other changes in `public/` need only a refresh.
 
-```sh
-rustup target add wasm32-unknown-unknown
-rustup component add rust-analyzer rust-src
-cargo install --locked --version 0.2.130 wasm-bindgen-cli
-cargo run --locked --manifest-path ui/Cargo.toml -- --local
+## Browser requirements
+
+Serve the site over HTTPS or loopback. The page and workers need the following response headers for Rust's shared memory. The included server sets both. On GitHub Pages the editor registers a [service worker](public/isolation.worker.js) to add the headers and reloads once on first use. Allow service workers to compile there.
+
+```http
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
 ```
 
-Local mode binds to loopback. Only compile code you trust in this mode. Source can use Rust macros to read files accessible to the compiler. Do not publish this mode through a tunnel or proxy.
-
-Open [the playground](http://127.0.0.1:5001/) and select Orbit, Sunset, Circle or Text. The first build prepares dependencies. Press **Run** or **Ctrl+Enter** (**⌘+Enter** on macOS) to compile an edit. **Ctrl+Space** suggests Vello methods, types and Rust names. **Download** saves the current `scene.rs`. The [docs examples](http://127.0.0.1:5001/docs/) automatically rebuild after you pause typing.
+The first download for the toolchain and analyzer is about 100 MiB on GitHub Pages (gzip) or 77 MiB on the local server (Brotli). The browser can keep the three largest files in Cache Storage across visits (about 300 MiB uncompressed). Only versioned compiler assets go into this cache. An active tab can use over 1 GiB of memory. Once the preview and analyzer have loaded, editing that scene works offline. Opening another page or loading a new example can still require static files.
 
 ## IntelliSense
 
-The first compile starts rust-analyzer for the playground and docs. Wait for **rust-analyzer** in the editor footer. Hover over a function to read its Rust documentation, type a dot or press **Ctrl+Space** for completions, and use **F12** to jump to definitions in your scene. Parameter hints follow nested calls. The editor also shows diagnostics as you type. Press **Run** for the full compiler check.
+The [rust-analyzer IDE library](compiler/browser/analyzer) runs in a separate worker with a persistent database. It indexes the standard library, Vello and their dependencies from the same build used by the compiler. Wait for **rust-analyzer** in the editor footer. Hover for Rust documentation, type a dot or press **Ctrl+Space** for completions, and press **F12** to jump to a definition in your scene. Parameter hints follow the active call. Click the footer label to stop or restart analysis.
 
-Live analysis sends the current scene to the playground server as you edit. Click **rust-analyzer** to pause or resume analysis. Compilation is independent, including automatic builds on documentation pages. Shared scenes wait for **Run** before either operation. With `--local`, analysis runs on your machine.
+The analyzer reads the current editor buffer even while it contains errors. The compiler supplies diagnostics after each build. The available crates come from the [playground manifest](compiler/base/Cargo.toml). User code cannot add dependencies or run native procedural macro plugins. Some generated APIs may be missing from completions.
 
-In Docker mode, the server builds the `analyzer` image from the compiler’s resolved lockfile and the WebAssembly target. One warm container runs without network access or host mounts, with a read-only root filesystem, one CPU and a 2 GiB memory limit. The server serializes requests, supplies each source in full and clears the open document after each query. Completion details are recomputed from the requesting editor’s snapshot. Build scripts and procedural macros are disabled during analysis, so generated APIs may be incomplete.
+With the site running and Chrome installed, run the browser checks from a second terminal. Both tests block network access after loading the static assets.
 
-Run `node scripts/test-analyzer.js` with the loopback server running to check IntelliSense against all four examples, an unsaved custom type and interleaved edits from two editors.
+```sh
+npm run test:analyzer
+npm run test:browser -- --all
+cargo test --locked --manifest-path ui/Cargo.toml
+```
 
 ## Measuring performance
 
 Choose **Stats** in the preview to redraw at the browser’s animation rate. The panel follows Vello’s [WebGL example](https://github.com/linebender/vello/blob/main/vello_gpu/examples/native_webgl/src/lib.rs). Click its header to expand or collapse the timing table. It shows average, 95th percentile and maximum times over the last 120 samples. Hover over a row for details. Resizing the preview resets the measurements. Turn Stats off to stop continuous rendering.
 
-CPU time covers building the scene and submitting it to WebGL2. GPU execution overlaps CPU work and requires `EXT_disjoint_timer_query_webgl2`. Shader readiness is a one-time browser measurement. The time next to **Console** includes the server request and download.
+CPU time covers building the scene and submitting it to WebGL2. GPU execution overlaps CPU work and requires `EXT_disjoint_timer_query_webgl2`. Shader readiness is a one-time browser measurement. The time next to **Console** measures local build time, including toolchain setup on the first run. It excludes the typing delay and first frame.
 
 ## Sharing a scene
 
-In the playground, select **Share** and then **Copy link**. The URL contains a compressed snapshot of the current Rust source, including edits you haven't run. Anyone with the link can read it. The playground sends the code to the compiler when the recipient presses **Run**. For scenes larger than 64 KiB, use **Download**.
+In the playground, select **Share** and then **Copy link**. The URL contains a compressed snapshot of the current Rust source, including edits you haven't run. Anyone with the link can read it. Shared code waits for the recipient to review it and press **Run** once before automatic builds begin. Review shared code carefully. An infinite loop in a scene can freeze the preview or tab. For scenes larger than 64 KiB, use **Download**.
 
 ## Tracking Vello
 
-Each compile checks the current commit on Linebender’s `main` branch using `git ls-remote`. Open **Console** after a build to see the exact commit. Both modes refresh Vello in a private copy of the lockfile. The Docker image builds dependencies once per revision using BuildKit cache mounts. Each worker then invokes `rustc` and `wasm-bindgen` offline. Local mode uses Cargo directly.
+The [asset build](scripts/build-compiler.js) resolves [Vello main](https://github.com/linebender/vello) once per build and updates a private copy of the lockfile. Rerun it to pick up a newer commit. Open **Console** after a scene builds to see its exact revision. Edits use the bundled revision and require no GitHub access.
 
-The Docker server caches successful builds of the four bundled examples in memory until the revision changes. Edited scenes stay out of this cache. For an unchanged scene, the tab sends the last successful revision in `X-Vello-Revision`. A 204 response lets it reuse the module already in memory. Rebuild the server after changing bundled examples to refresh the embedded sources.
-
-The server needs access to GitHub. If it cannot resolve or build the current commit, it reports an error. Upstream API changes can require edits to the examples or renderer.
+The site build precompiles the renderer and dependencies as Rust libraries. Each edit compiles the scene and [entry point](compiler/base/src/main.rs) with the WebAssembly port of rustc, then runs [wasm-bindgen](compiler/browser/bindgen) against the result. All compiler files live in memory. The WASI rustc and rustup toolchains must match. Version-specific code normalizes their version strings and extracts [macro metadata](compiler/browser/macro-metadata.js) from prebuilt dependencies. Check both when updating Rust.
 
 ## Draw a scene
 
@@ -72,20 +76,22 @@ pub fn draw(scene: &mut Scene) {
 }
 ```
 
-The [renderer](compiler/base/src/main.rs) resets a scene sized in device pixels and calls `draw` when the preview starts or resizes. It reuses the WebGL2 context and GPU resources. Each successful rebuild loads a new sandboxed preview. Open **Console** for compiler and renderer errors.
+The [renderer](compiler/base/src/lib.rs) resets a scene sized in device pixels and calls `draw` when the preview starts or resizes. It reuses the WebGL2 context and GPU resources. Each successful rebuild loads a new sandboxed preview. Open **Console** for compiler and renderer errors.
 
 To draw text, take a second argument, `resources: &mut vello_gpu::Resources`. The [Text example](public/examples/text.rs) uses Skrifa to position simple Latin glyphs in Roboto and fills them with `scene.glyph_run`. See the [editable walkthrough](http://127.0.0.1:5001/docs/text.html) for details.
 
-The [Axum server](ui/src) accepts `POST /compile` with one JSON field, `code`. The source becomes `src/scene.rs` alongside the fixed entry point and [manifest](compiler/base/Cargo.toml). The Docker backend uses the Rust Playground coordinator and worker with network access disabled during compilation.
-
 ## Deployment
 
-The [systemd timer](deploy/learn-vello-deploy.timer) checks the public `main` branch about once a minute. The [deployment script](deploy/deploy.sh) builds the editor, server and compiler in isolation and tests a scene before switching releases. It checks all four examples and restores the previous release on failure. The public [version file](https://learn-vello.com/version.txt) identifies the last healthy commit.
+[GitHub Actions](.github/workflows/deploy.yml) builds the site on pushes to `main` and manual runs. It runs Chrome checks against the static files and deploys `target/pages` to GitHub Pages. The [live version](https://learn-vello.com/version.txt) identifies the deployed commit. Use a manual run to rebuild against the latest Vello revision.
 
-[GitHub Actions](https://github.com/AustinMReppert/learn-vello/actions) verifies the live commit, public pages and compiler after a push to `main`. The workflow uses no secrets. Running the workflow manually repeats verification. To roll back, revert the change on `main`. Changes to the installed deployment script and systemd units require a separate administrator update.
+In the repository's Pages settings, use **GitHub Actions** as the source, `learn-vello.com` as the custom domain and enforce HTTPS. The site uses root-relative URLs. DNS for the apex and `www` is managed separately in Route 53.
+
+To check the Pages build locally, run `npm run build:pages` after preparing the browser tools, then serve `target/pages` at the root of a loopback HTTP server. Set `SITE_ORIGIN` to its origin before running the browser checks.
 
 ## License
 
 Based on [Rust Playground](https://github.com/rust-lang/rust-playground), dual licensed under [MIT](LICENSE-MIT) and [Apache 2.0](LICENSE-APACHE).
 
 The bundled [Roboto Regular](compiler/base/src/Roboto-Regular.ttf) font comes from Vello’s example assets and is distributed under the [Apache 2.0 license](compiler/base/src/Roboto-LICENSE.txt).
+
+The browser tools use [WASI rustc](https://www.npmjs.com/package/@ai-ecoverse/wasi-rustc), [browser_wasi_shim](https://github.com/bjorn3/browser_wasi_shim), [rust-analyzer](https://github.com/rust-lang/rust-analyzer) and [wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen). The asset build copies the compiler and WASI runtime notices to `public/vendor/rust/`.

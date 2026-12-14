@@ -29,7 +29,7 @@ export const editor = monaco.editor.create(host, {
   insertSpaces: true,
   detectIndentation: false,
 });
-export const configureRust = installAnalyzer(editor);
+installAnalyzer();
 
 compact.addEventListener('change', () => {
   editor.updateOptions({ fontSize: compact.matches ? 12 : 14, lineHeight: compact.matches ? 20 : 23 });

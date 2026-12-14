@@ -1,48 +1,41 @@
-// By default, exercise local or Docker mode on loopback. --live uses only
-// published examples and the synthetic scenes below.
+// Exercise the same Monaco commands and browser workers as the live editor.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { chromium } from 'playwright-core';
 
-const live = process.argv.includes('--live');
-const origin = live ? 'https://learn-vello.com' : 'http://127.0.0.1:5001';
-const headers = { Origin: origin, 'Content-Type': 'application/json' };
-const examples = {};
-const directory = new URL('../public/examples/', import.meta.url);
-const files = live ? ['circle.rs', 'orbit.rs', 'sunset.rs', 'text.rs']
-  : readdirSync(directory, { recursive: true }).filter(file => file.endsWith('.rs'));
-for (const file of files) {
-  examples[file.slice(0, -3)] = live ? await (await fetch(origin + '/examples/' + file)).text()
-    : readFileSync(new URL(file, directory), 'utf8');
+const origin = process.env.SITE_ORIGIN || 'http://127.0.0.1:5001';
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-webgl'],
+});
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const errors = [];
+let offline = false;
+page.on('pageerror', error => errors.push(error.message));
+page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
+await page.context().route('**/*', route => {
+  const request = route.request();
+  const url = new URL(request.url());
+  if (!offline && request.method() === 'GET' && url.origin === origin &&
+      !['/analysis', '/compile'].includes(url.pathname)) return route.continue();
+  errors.push(request.method() + ' ' + url.pathname);
+  return route.abort();
+});
+
+async function edit(source, command) {
+  await page.keyboard.press('Escape');
+  await page.evaluate(async ({ source, command }) => {
+    const { editor } = await import('/editor.js?v=3');
+    const offset = source.indexOf('§');
+    editor.setValue(source.replace('§', ''));
+    editor.setPosition(editor.getModel().getPositionAt(offset));
+    editor.focus();
+    if (command) editor.trigger('keyboard', command, {});
+  }, { source, command });
 }
-const post = (path, body) => fetch(origin + path, { method: 'POST', headers, body: JSON.stringify(body) });
 
-async function ask(feature, source = '', completion) {
-  const [before, after = ''] = source.split('§');
-  const lines = before.split('\n');
-  const response = await post('/analysis', {
-    feature, code: before + after, line: lines.length - 1, character: lines.at(-1).length, completion,
-  });
-  assert.equal(response.status, 200, feature);
-  return response.json();
-}
-
-const build = await post('/compile', { code: examples.circle });
-assert.ok((await build.json()).success);
-assert.ok((await ask('prepare')).ready);
-for (const [name, source] of Object.entries(examples)) {
-  const result = await ask('diagnostic', source);
-  assert.deepEqual(result.items.filter(d => d.severity === 1), [], name);
-}
-
-const { orbit } = examples;
-const rect = await ask('hover', orbit.replace('Rect::new', 'Rect::ne§w'));
-assert.match(rect.contents.value, /kurbo/);
-assert.match(rect.contents.value, /fn new\(/);
-const hint = await ask('signatureHelp', orbit.replace('Rect::new(0.0, ', 'Rect::new(0.0, §'));
-assert.equal(hint.activeParameter, 1);
-assert.equal(hint.signatures[0].parameters.length, 4);
-
-const scene = `struct Swatch(f64);
+const hover = page.locator('.monaco-hover:visible');
+const suggestions = page.locator('.suggest-widget.visible .monaco-list-row');
+const swatch = `struct Swatch(f64);
 impl Swatch {
     /// Scale the swatch intensity before drawing.
     fn tint_for_preview(&self, scale: f64) -> f64 { self.0 * scale }
@@ -50,27 +43,52 @@ impl Swatch {
 pub fn draw(_scene: &mut vello_gpu::Scene) {
     let palette = Some(Swatch(0.5));
     let chosen = palette.as_ref().unwrap();
-    chosen.tint_for_preview(0.5);
+    chosen.ti§nt_for_preview(0.5);
 }`;
-const call = scene.replace('chosen.tint', 'chosen.ti§nt');
-const first = scene.replace('chosen.tint_for_preview(0.5)', 'chosen.ti§');
-const second = first.replace('tint_for_preview', 'tint_for_export');
-const items = await ask('completion', first);
-const method = items.items.find(item => item.filterText === 'tint_for_preview');
-assert.ok(method?.data);
-const other = await ask('completion', second);
-assert.ok(other.items.some(item => item.filterText === 'tint_for_export'));
-assert.ok(!other.items.some(item => item.filterText === 'tint_for_preview'));
-assert.equal(await ask('resolve', second, method.data), null);
-assert.match((await ask('resolve', first, method.data)).documentation.value, /Scale the swatch intensity/);
-assert.match((await ask('hover', call)).contents.value, /Scale the swatch intensity/);
-assert.equal((await ask('definition', call)).start.line, 3);
-const errors = await ask('diagnostic', scene.replace('chosen.tint_for_preview', 'chosen.wrong_method'));
-assert.ok(errors.items.some(d => d.message.includes('wrong_method')));
 
-const source = 'pub fn draw(s: &mut vello_gpu::Scene) { let r = Rect§; }';
-const imports = await ask('completion', source);
-const choice = imports.items.find(item => item.label === 'Rect' && item.kind === 22);
-const resolved = await ask('resolve', source, choice.data);
-assert.ok(resolved.additionalTextEdits.some(e => e.newText.includes('vello_gpu::kurbo::Rect')));
-console.log('Passed rust-analyzer checks for Vello, unsaved Rust code and auto-imports.');
+try {
+  const start = performance.now();
+  await page.goto(origin);
+  await page.locator('#status[data-state=success]').waitFor({ timeout: 120000 });
+  await page.locator('.language', { hasText: /^rust-analyzer$/ }).waitFor({ timeout: 120000 });
+  await page.context().setOffline(true);
+  offline = true;
+  page.setDefaultTimeout(10000);
+  console.log('Browser tools ready in', ((performance.now() - start) / 1000).toFixed(2), 'seconds. Network disabled.');
+  const orbit = await page.evaluate(async () => (await import('/editor.js?v=3')).editor.getValue());
+  await edit(orbit.replace('scene.fill', 'scene.fi§ll'), 'editor.action.showHover');
+  await hover.filter({ hasText: 'Fill a shape.' }).first().waitFor();
+  console.log('Vello hover documentation');
+  await edit(orbit.replace('Rect::new(0.0, ', 'Rect::new(0.0, §'), 'editor.action.triggerParameterHints');
+  await page.locator('.parameter-hints-widget.visible').filter({ hasText: 'y0' }).waitFor();
+  console.log('Kurbo parameter hints');
+  await edit('pub fn draw(scene: &mut vello_gpu::Scene) { scene§ }');
+  await page.keyboard.type('.fi');
+  await suggestions.filter({ hasText: /^fill\(/ }).first().waitFor();
+  console.log('Automatic method completion during typing');
+  await edit(swatch, 'editor.action.showHover');
+  await hover.filter({ hasText: 'Scale the swatch intensity' }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('F12');
+  await page.waitForFunction(async () => (await import('/editor.js?v=3')).editor.getPosition().lineNumber === 4);
+  console.log('User-defined Rust hover and go to definition');
+
+  const partial = swatch.replace('ti§nt_for_preview(0.5)', 'ti§');
+  for (const name of ['preview', 'export']) {
+    await edit(partial.replace('preview', name), 'editor.action.triggerSuggest');
+    await suggestions.filter({ hasText: 'tint_for_' + name }).first().waitFor();
+    if (name === 'export') assert.equal(await suggestions.filter({ hasText: 'tint_for_preview' }).count(), 0);
+  }
+  console.log('Completion for changing, incomplete Rust code');
+  await edit('pub fn draw(s: &mut vello_gpu::Scene) { let r = Rect§; }', 'editor.action.triggerSuggest');
+  const rect = suggestions.filter({ hasText: 'vello_gpu::kurbo::Rect' }).first();
+  await rect.dblclick();
+  await page.waitForFunction(async () => (await import('/editor.js?v=3')).editor.getValue().includes('use vello_gpu::kurbo::Rect;'));
+  console.log('Auto-import');
+  assert.deepEqual(errors, []);
+} catch (error) {
+  console.error(errors, await page.locator('.language, .monaco-hover:visible, .parameter-hints-widget.visible, .suggest-widget.visible').allTextContents());
+  throw error;
+} finally {
+  await browser.close();
+}
