@@ -9,12 +9,15 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
+const modules = new Map();
+let editor;
 let offline = false;
 page.on('pageerror', error => errors.push(error.message));
 page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
 await page.context().route('**/*', route => {
   const request = route.request();
   const url = new URL(request.url());
+  modules.set(url.pathname, url.searchParams.get('v'));
   if (!offline && request.method() === 'GET' && url.origin === origin &&
       !['/analysis', '/compile'].includes(url.pathname)) return route.continue();
   errors.push(request.method() + ' ' + url.pathname);
@@ -23,8 +26,7 @@ await page.context().route('**/*', route => {
 
 async function edit(source, command) {
   await page.keyboard.press('Escape');
-  await page.evaluate(async ({ source, command }) => {
-    const { editor } = await import('/editor.js?v=3');
+  await editor.evaluate((editor, { source, command }) => {
     const offset = source.indexOf('§');
     editor.setValue(source.replace('§', ''));
     editor.setPosition(editor.getModel().getPositionAt(offset));
@@ -50,12 +52,27 @@ try {
   const start = performance.now();
   await page.goto(origin);
   await page.locator('#status[data-state=success]').waitFor({ timeout: 120000 });
+  // Use the editor the page loaded. Importing a fixed URL can create a second
+  // Monaco instance and hide a stale editor or rust-analyzer module.
+  editor = await page.evaluateHandle(async () => (await import('/vendor/monaco.js')).editor.getEditors()[0]);
+  const orbit = await editor.evaluate(editor => editor.getValue());
+  await edit(orbit.replace('    let paint', '    scene.§\n    let paint'));
+  await page.locator('#suggest').click();
+  await suggestions.filter({ hasText: /^fill\(/ }).first().waitFor({ timeout: 120000 });
+  await suggestions.filter({ hasText: /^stroke\(/ }).first().waitFor();
+  console.log('Scene suggestions before the next let statement');
   await page.locator('.language', { hasText: /^rust-analyzer$/ }).waitFor({ timeout: 120000 });
+  if (await page.evaluate(() => Boolean(navigator.serviceWorker.controller))) {
+    const version = modules.get('/app.js');
+    assert.match(version, /^[a-f0-9]{16}$/);
+    for (const file of ['/workspace.js', '/editor.js', '/rust.js', '/analyzer.worker.js', '/vendor/rust/manifest.json']) {
+      assert.equal(modules.get(file), version, 'Mixed Pages versions for ' + file);
+    }
+  }
   await page.context().setOffline(true);
   offline = true;
   page.setDefaultTimeout(10000);
   console.log('Browser tools ready in', ((performance.now() - start) / 1000).toFixed(2), 'seconds. Network disabled.');
-  const orbit = await page.evaluate(async () => (await import('/editor.js?v=3')).editor.getValue());
   await edit(orbit.replace('scene.fill', 'scene.fi§ll'), 'editor.action.showHover');
   await hover.filter({ hasText: 'Fill a shape.' }).first().waitFor();
   console.log('Vello hover documentation');
@@ -70,7 +87,7 @@ try {
   await hover.filter({ hasText: 'Scale the swatch intensity' }).first().waitFor();
   await page.keyboard.press('Escape');
   await page.keyboard.press('F12');
-  await page.waitForFunction(async () => (await import('/editor.js?v=3')).editor.getPosition().lineNumber === 4);
+  await page.waitForFunction(editor => editor.getPosition().lineNumber === 4, editor);
   console.log('User-defined Rust hover and go to definition');
 
   const partial = swatch.replace('ti§nt_for_preview(0.5)', 'ti§');
@@ -83,7 +100,7 @@ try {
   await edit('pub fn draw(s: &mut vello_gpu::Scene) { let r = Rect§; }', 'editor.action.triggerSuggest');
   const rect = suggestions.filter({ hasText: 'vello_gpu::kurbo::Rect' }).first();
   await rect.dblclick();
-  await page.waitForFunction(async () => (await import('/editor.js?v=3')).editor.getValue().includes('use vello_gpu::kurbo::Rect;'));
+  await page.waitForFunction(editor => editor.getValue().includes('use vello_gpu::kurbo::Rect;'), editor);
   console.log('Auto-import');
   assert.deepEqual(errors, []);
 } catch (error) {

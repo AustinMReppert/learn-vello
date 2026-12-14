@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
@@ -40,3 +41,18 @@ for (const pack of [manifest.sysroot, manifest.deps]) {
   pack.file = compress(pack.file);
 }
 writeFileSync(join(destination, 'manifest.json'), JSON.stringify(manifest) + '\n');
+
+// Pages caches each module independently. A new app with a cached editor can
+// compile scenes while never starting rust-analyzer. Version the whole chain,
+// including worker imports and the manifest, but keep the large hashed assets.
+const scripts = readdirSync(output).filter(file => file.endsWith('.js')).sort();
+const hash = createHash('sha256').update(JSON.stringify(manifest));
+for (const file of scripts) hash.update(readFileSync(join(output, file)));
+const version = hash.digest('hex').slice(0, 16);
+const pages = readdirSync(output, { recursive: true }).filter(file => file.endsWith('.html'));
+for (const file of [...pages, ...scripts]) {
+  const path = join(output, file);
+  const source = readFileSync(path, 'utf8');
+  const versioned = source.replace(/(["'](?:\.?\/[\w.-]+\.js|manifest\.json))(?:\?v=\d+)?(?=["'])/g, '$1?v=' + version);
+  if (versioned !== source) writeFileSync(path, versioned);
+}

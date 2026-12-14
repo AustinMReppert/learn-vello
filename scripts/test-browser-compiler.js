@@ -58,7 +58,7 @@ async function finished(label, expected = 'success') {
 
 async function edit(code) {
   await page.evaluate(async source => {
-    const { editor } = await import('/editor.js?v=3');
+    const [editor] = (await import('/vendor/monaco.js')).editor.getEditors();
     editor.setValue(source);
   }, code);
 }
@@ -111,8 +111,12 @@ try {
   await edit(bars);
   await finished('Playground automatic build');
   await checkBars(red);
+  await page.locator('#share').click();
+  await page.locator('#share-dialog').waitFor();
+  const shared = await page.locator('#share-url').inputValue();
+  await page.keyboard.press('Escape');
   await page.evaluate(async () => {
-    const { editor } = await import('/editor.js?v=3');
+    const [editor] = (await import('/vendor/monaco.js')).editor.getEditors();
     const match = editor.getModel().findMatches('u8 = ', false, false, true, null, false, 1)[0];
     const start = match.range.endColumn;
     const end = editor.getModel().getLineMaxColumn(4) - 1;
@@ -128,7 +132,8 @@ try {
   const changed = bars.replace(`u8 = ${red}`, `u8 = ${red + 128}`);
   const invalid = bars.replace(`u8 = ${red}`, 'u8 = "invalid"');
   await edit(changed);
-  await page.locator('#run:disabled').waitFor();
+  // Poll each frame so a quick compile can't fall between locator retries.
+  await page.waitForFunction(() => document.querySelector('#run').disabled);
   await edit(invalid);
   const log = await finished('Rust diagnostic', 'error');
   assert.match(log, /error\[E0308\]: mismatched types/);
@@ -137,8 +142,8 @@ try {
   assert.ok(await page.locator('#reload').isDisabled());
   await checkBars(127);
   const markers = await page.evaluate(async () => {
-    const { editor } = await import('/editor.js?v=3');
     const monaco = await import('/vendor/monaco.js');
+    const [editor] = monaco.editor.getEditors();
     return monaco.editor.getModelMarkers({ owner: 'rustc', resource: editor.getModel().uri })
       .map(marker => marker.startLineNumber);
   });
@@ -159,12 +164,9 @@ try {
 
   // Switch while compiling. The browser must retain its offline toolchain.
   await edit(bars + '\n// pending build');
-  await page.locator('#run:disabled').waitFor();
+  await page.waitForFunction(() => document.querySelector('#run').disabled);
   // A shared scene, including any edits to it, requires one explicit Run.
-  await page.evaluate(async source => {
-    const { sceneLink } = await import('/share.js');
-    location.hash = new URL(await sceneLink(source)).hash;
-  }, bars);
+  await page.evaluate(link => { location.hash = new URL(link).hash; }, shared);
   await page.locator('#status[data-state="idle"]').waitFor();
   await edit(changed);
   await page.waitForTimeout(500); // Longer than the edit debounce.
@@ -185,7 +187,7 @@ try {
   await finished('Docs automatic build');
   await checkBars(red);
   await page.evaluate(async () => {
-    const { editor } = await import('/editor.js?v=3');
+    const [editor] = (await import('/vendor/monaco.js')).editor.getEditors();
     const offset = editor.getValue().indexOf('scene.fill') + 'scene.fi'.length;
     editor.setPosition(editor.getModel().getPositionAt(offset));
     editor.focus();
