@@ -39,12 +39,18 @@ export function setEditorTheme(dark) {
   monaco.editor.setTheme(dark ? 'vs-dark' : 'vs');
 }
 
-// A model per example keeps edits and undo history independent.
+// A model per example keeps edits, undo history and scroll position independent.
+const views = new WeakMap();
+editor.onWillChangeModel(() => {
+  if (editor.getModel()) views.set(editor.getModel(), editor.saveViewState());
+});
+
 export function openExample(name, source, replace = false) {
   const uri = monaco.Uri.file('/' + name + '/scene.rs');
   if (replace) monaco.editor.getModel(uri)?.dispose();
   const model = monaco.editor.getModel(uri) ?? monaco.editor.createModel(source, 'rust', uri);
   editor.setModel(model);
+  if (views.has(model)) editor.restoreViewState(views.get(model));
   editor.updateOptions({ readOnly: false });
   updatePosition();
 }

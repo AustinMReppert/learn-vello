@@ -102,6 +102,30 @@ try {
   await rect.dblclick();
   await page.waitForFunction(editor => editor.getValue().includes('use vello_gpu::kurbo::Rect;'), editor);
   console.log('Auto-import');
+  // Hold the real import request until after acceptance to exercise a slow
+  // worker without depending on CPU speed or an arbitrary timeout.
+  const release = await page.evaluateHandle(() => {
+    const send = Worker.prototype.postMessage;
+    const pending = [];
+    Worker.prototype.postMessage = function (...args) {
+      if (args[0]?.request?.feature === 'resolve') pending.push(() => send.apply(this, args));
+      else send.apply(this, args);
+    };
+    return () => {
+      Worker.prototype.postMessage = send;
+      for (const resume of pending) resume();
+      return pending.length;
+    };
+  });
+  await edit('pub fn draw(s: &mut vello_gpu::Scene) { let r = §; }');
+  await page.keyboard.type('Rect');
+  await page.locator('.suggest-widget.visible .monaco-list-row.focused').filter({ hasText: 'vello_gpu::kurbo::Rect' }).waitFor();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('::');
+  assert.ok(await release.evaluate(resume => resume()));
+  await page.waitForFunction(editor => editor.getValue().includes('use vello_gpu::kurbo::Rect;'), editor);
+  assert.match(await editor.evaluate(editor => editor.getValue()), /let r = Rect::;/);
+  console.log('Auto-import after accepting and continuing to type');
   assert.deepEqual(errors, []);
 } catch (error) {
   console.error(errors, await page.locator('.language, .monaco-hover:visible, .parameter-hints-widget.visible, .suggest-widget.visible').allTextContents());

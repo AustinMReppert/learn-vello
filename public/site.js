@@ -38,6 +38,15 @@ if (docs) {
       Browse docs ${chevron}
     </button>
     <div id="docs-links">
+      <label class="docs-filter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" aria-label="Filter docs" placeholder="Filter docs" autocomplete="off"
+          aria-keyshortcuts="/" aria-controls="docs-results" enterkeyhint="go" spellcheck="false">
+        <kbd aria-hidden="true">/</kbd>
+      </label>
+      <div role="status"></div>
+      <div id="docs-results" class="docs-list" hidden></div>
+      <div id="docs-pages" class="docs-list">
       <a href="/docs/">Overview</a>
       <a href="/docs/installation.html">Installation</a>
       <div class="docs-group">
@@ -75,6 +84,7 @@ if (docs) {
       <a href="/docs/compositing.html">Compositing</a>
       <a href="/docs/filters.html">Filters</a>
       <a href="/docs/performance.html">Performance</a>
+      </div>
     </div>`;
 
   const path = location.pathname.replace(/index\.html$/, '');
@@ -95,10 +105,70 @@ if (docs) {
 
   const menu = nav.querySelector('.docs-toggle');
   menu.onclick = () => menu.setAttribute('aria-expanded', menu.getAttribute('aria-expanded') !== 'true');
+  const filter = nav.querySelector('input');
+  const pages = nav.querySelector('#docs-pages');
+  const results = nav.querySelector('#docs-results');
+  const status = nav.querySelector('[role="status"]');
+  // Index once, including collapsed groups. Scene::push_clip and "push clip" both work.
+  const normalize = value => value.toLowerCase().replace(/[\s_:./()-]/g, '');
+  const index = [...pages.querySelectorAll('a')].map(link => {
+    const group = link.closest('.docs-children');
+    const parent = group?.previousElementSibling.querySelector('a').textContent ?? '';
+    return { link, name: normalize(parent + link.textContent) };
+  });
+
+  function filterPages() {
+    const query = normalize(filter.value);
+    pages.hidden = !!query;
+    results.hidden = !query;
+    results.replaceChildren();
+    if (!query) {
+      status.textContent = '';
+      return;
+    }
+    // Reuse the real destinations without changing disclosure state while searching.
+    for (const { link, name } of index) {
+      if (name.includes(query)) results.append(link.cloneNode(true));
+    }
+    const count = results.childElementCount;
+    if (!count) results.textContent = 'No matching pages or methods.';
+    status.textContent = count ? `${count} ${count === 1 ? 'result' : 'results'}` : results.textContent;
+    results.scrollTop = 0;
+  }
+  filter.addEventListener('input', filterPages);
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
+        event.isComposing || event.target.isContentEditable || document.body.classList.contains('expanded') ||
+        event.target.closest('input, textarea, select, #source, dialog')) return;
+    event.preventDefault();
+    if (menu.offsetWidth) menu.setAttribute('aria-expanded', 'true');
+    filter.focus();
+    filter.select();
+  });
   nav.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true' && menu.offsetWidth) {
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const onFilter = event.target === filter;
+    if (event.key === 'Escape' && filter.value && event.target !== menu) {
+      event.preventDefault();
+      filter.value = '';
+      filterPages();
+      filter.focus();
+    } else if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true' && menu.offsetWidth) {
+      event.preventDefault();
       menu.setAttribute('aria-expanded', 'false');
       menu.focus();
+    } else if (!results.hidden && (onFilter || results.contains(event.target))) {
+      if (event.key === 'Enter' && onFilter) {
+        event.preventDefault();
+        results.firstElementChild?.click();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const next = event.key === 'ArrowDown'
+          ? (onFilter ? results.firstElementChild : event.target.nextElementSibling)
+          : (onFilter ? results.lastElementChild : event.target.previousElementSibling);
+        (next ?? filter).focus();
+      }
     }
   });
 }

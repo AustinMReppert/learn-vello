@@ -105,9 +105,19 @@ try {
   await page.goto(origin);
   await finished('Playground');
   assert.equal(downloads.size, 3);
+  await page.evaluate(async () => {
+    const [editor] = (await import('/vendor/monaco.js')).editor.getEditors();
+    editor.setPosition({ lineNumber: 12, column: 9 });
+  });
+  await page.selectOption('#example', 'circle');
+  await finished('Switch to Circle');
   // Playwright routing disables the HTTP cache. All edits, diagnostics,
   // rendering and retries must now work from the assets already in memory.
   await setOffline(true);
+  await page.selectOption('#example', 'orbit');
+  await finished('Return to Orbit offline');
+  assert.equal(await page.locator('#status').textContent(), 'Reused build');
+  assert.equal(await page.locator('#position').textContent(), 'Ln 12, Col 9');
   await edit(bars);
   await finished('Playground automatic build');
   await checkBars(red);
@@ -182,6 +192,17 @@ try {
   await setOffline(false);
   await page.goto(origin + '/docs/scene/fill.html');
   await finished('Docs');
+  const split = page.locator('.splitter');
+  const initial = (await page.locator('.editor').boundingBox()).width;
+  await split.press('ArrowLeft');
+  assert.ok((await page.locator('.editor').boundingBox()).width < initial);
+  await split.press('Enter');
+  assert.equal((await page.locator('.editor').boundingBox()).width, initial);
+  await page.keyboard.press('/');
+  await page.keyboard.type('Scene::push_clip');
+  assert.deepEqual(await page.locator('#docs-results a').allTextContents(), ['push_clip']);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#docs-pages').isVisible());
   await setOffline(true);
   await edit(bars);
   await finished('Docs automatic build');

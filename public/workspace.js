@@ -21,8 +21,9 @@ document.querySelector('.toolbar').insertAdjacentHTML('beforeend', `
     <svg class="filled" viewBox="0 0 16 16"><path d="M3 2.4Q3 .8 4.5 1.6L14 7.2q1.2.8 0 1.6l-9.5 5.6Q3 15.2 3 13.6Z"/></svg>Run<kbd>Ctrl ↵</kbd>
   </button>`);
 
-document.querySelector('.workspace').innerHTML = `
-  <section class="panel editor" aria-label="Rust editor">
+const workspace = document.querySelector('.workspace');
+workspace.innerHTML = `
+  <section class="panel editor" id="editor-panel" aria-label="Rust editor">
     <div class="panel-bar">
       <h2><svg viewBox="0 0 24 24" class="code-icon"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>scene.rs</h2>
       <button class="icon" id="copy" title="Copy code" aria-label="Copy code">
@@ -36,6 +37,9 @@ document.querySelector('.workspace').innerHTML = `
       <span id="position">Ln 1, Col 1</span>
     </div>
   </section>
+  <div class="splitter" role="separator" tabindex="0" aria-orientation="vertical"
+    aria-controls="editor-panel" aria-label="Rust editor width"
+    title="Drag or use arrow keys to resize. Double-click or press Enter to reset."></div>
   <section class="panel preview" aria-label="App preview">
     <div class="panel-bar">
       <h2><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-3v3"/></svg>Preview <span class="backend">WebGL2</span></h2>
@@ -61,3 +65,57 @@ document.querySelector('.workspace').innerHTML = `
     </button>
     <pre id="console" tabindex="0" hidden></pre>
   </section>`;
+
+const editorPanel = workspace.querySelector('.editor');
+const splitter = workspace.querySelector('.splitter');
+const styles = getComputedStyle(workspace);
+const minEditor = parseFloat(styles.getPropertyValue('--editor-min'));
+const minPreview = parseFloat(styles.getPropertyValue('--preview-min'));
+let available, drag;
+
+// Keep the chosen proportion when the window changes. CSS enforces panel
+// minimums and hides the handle when the preview is expanded or stacked.
+const splitObserver = new ResizeObserver(() => {
+  if (!splitter.offsetWidth) return;
+  available = workspace.clientWidth - splitter.offsetWidth;
+  const percent = width => Math.round(100 * width / available);
+  splitter.setAttribute('aria-valuemin', percent(minEditor));
+  splitter.setAttribute('aria-valuemax', percent(available - minPreview));
+  splitter.setAttribute('aria-valuenow', percent(editorPanel.offsetWidth));
+});
+splitObserver.observe(editorPanel);
+splitObserver.observe(workspace);
+
+function resize(width) {
+  width = Math.max(minEditor, Math.min(width, available - minPreview));
+  workspace.style.setProperty('--editor-track', width / (available - width) + 'fr');
+}
+
+splitter.onpointerdown = event => {
+  if (event.button !== 0 || !event.isPrimary || drag) return;
+  splitter.setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, start: event.clientX, width: editorPanel.offsetWidth };
+  workspace.classList.add('resizing');
+};
+splitter.onpointermove = event => {
+  if (drag?.id === event.pointerId) resize(drag.width + event.clientX - drag.start);
+};
+splitter.onlostpointercapture = () => {
+  drag = undefined;
+  workspace.classList.remove('resizing');
+};
+function resetSplit() {
+  workspace.style.removeProperty('--editor-track');
+}
+splitter.ondblclick = resetSplit;
+splitter.onkeydown = event => {
+  switch (event.key) {
+    case 'ArrowLeft': resize(editorPanel.offsetWidth - 24); break;
+    case 'ArrowRight': resize(editorPanel.offsetWidth + 24); break;
+    case 'Home': resize(minEditor); break;
+    case 'End': resize(available - minPreview); break;
+    case 'Enter': resetSplit(); break;
+    default: return;
+  }
+  event.preventDefault();
+};

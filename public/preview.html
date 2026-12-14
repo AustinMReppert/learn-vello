@@ -80,6 +80,7 @@
     let loading = false;
     let renderer, Preview;
     let showStats = false;
+    let inView = false;
     let stop = () => {};
 
     // Follow Vello's native_webgl example. Only the stats view redraws continuously.
@@ -88,11 +89,7 @@
       const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       const pending = [];
       const rows = [...document.querySelectorAll('tbody tr')];
-      const samples = rows.map(row => {
-        if (row.cells.length === 1) for (let i = 0; i < 3; i++) row.insertCell();
-        for (const cell of row.querySelectorAll('td')) cell.textContent = '–';
-        return [];
-      });
+      const samples = rows.map(() => []);
       let animation, previous, updated;
       details.setAttribute('aria-expanded', expanded ?? (innerWidth >= 450 && innerHeight >= 420));
       panel.hidden = false;
@@ -109,11 +106,19 @@
       }
 
       function update() {
+        const detailed = details.getAttribute('aria-expanded') === 'true';
         const averages = samples.map((values, i) => {
-          if (!values.length) return 0;
-          const sorted = [...values].sort((a, b) => a - b);
-          const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+          const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+          // The collapsed panel only shows averages. Keep the samples, but
+          // skip sorting and updating the hidden percentile table.
+          if (!detailed) return mean;
           const cells = rows[i].cells;
+          if (cells.length === 1) for (let j = 0; j < 3; j++) rows[i].insertCell();
+          if (!values.length) {
+            for (let j = 1; j <= 3; j++) cells[j].textContent = '–';
+            return mean;
+          }
+          const sorted = [...values].sort((a, b) => a - b);
           cells[1].textContent = mean.toFixed(2);
           cells[2].textContent = sorted[Math.ceil(sorted.length * .95) - 1].toFixed(2);
           cells[3].textContent = sorted.at(-1).toFixed(2);
@@ -172,8 +177,10 @@
         animation = requestAnimationFrame(tick);
       }
 
+      details.addEventListener('click', update);
       animation = requestAnimationFrame(tick);
       return () => {
+        details.removeEventListener('click', update);
         cancelAnimationFrame(animation);
         clearQueries();
         panel.hidden = true;
@@ -182,15 +189,16 @@
 
     function syncStats() {
       stop();
-      stop = showStats && renderer && !document.hidden ? measure() : () => {};
+      stop = showStats && renderer && inView && !document.hidden ? measure() : () => {};
     }
 
     function resize() {
       const width = Math.round(canvas.clientWidth * devicePixelRatio);
       const height = Math.round(canvas.clientHeight * devicePixelRatio);
       if (!width || !height || (renderer && canvas.width === width && canvas.height === height)) return;
-      canvas.width = width;
-      canvas.height = height;
+      // Even assigning the same dimension resets the WebGL drawing buffer.
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       const firstFrame = !renderer;
       renderer ??= new Preview(canvas);
       renderer.draw(width, height);
@@ -203,6 +211,12 @@
       report('WebGL2 context lost. Restart the preview.');
     });
     document.addEventListener('visibilitychange', syncStats);
+    // Scrolling away can suspend animation frames without hiding the tab.
+    // Start a fresh sample window on return so the pause isn't counted as a frame.
+    new IntersectionObserver(entries => {
+      inView = entries.at(-1).isIntersecting;
+      syncStats();
+    }).observe(canvas);
     addEventListener('error', event => report(event.message));
     addEventListener('unhandledrejection', event => report(event.reason));
     addEventListener('message', async event => {

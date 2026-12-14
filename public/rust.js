@@ -46,11 +46,11 @@ function start() {
 
 // The worker owns one incremental Rust database. Only source snapshots and
 // editor positions cross the worker boundary, including for unsaved code.
-async function query(feature, model, position, token, completion) {
+async function query(feature, model, position, token, snapshot) {
   if (!worker || token?.isCancellationRequested) return;
   const session = worker;
   const version = model.getVersionId();
-  const code = model.getValue();
+  const { code = model.getValue(), completion } = snapshot ?? {};
   const current = () => worker === session && !token?.isCancellationRequested && !model.isDisposed();
   if (!await ready || !current()) return;
   const id = ++nextId;
@@ -64,8 +64,8 @@ async function query(feature, model, position, token, completion) {
       feature, code, completion, line: position.lineNumber - 1, character: position.column - 1,
     } });
   });
-  // Monaco filters suggestions as the user types more of the same identifier.
-  if (current() && (feature === 'completion' || model.getVersionId() === version)) return result;
+  // Monaco tracks edits as the user filters or accepts a completion.
+  if (current() && (snapshot || model.getVersionId() === version)) return result;
 }
 
 // LSP and Monaco both use UTF-16 columns. LSP positions are zero-based.
@@ -114,12 +114,8 @@ const kinds = ('_ Text Method Function Constructor Field Variable Class Interfac
   'Value Enum Keyword Snippet Color File Reference Folder EnumMember Constant Struct Event Operator TypeParameter')
   .split(' ').map(name => languages.CompletionItemKind[name]);
 
-function details(item) {
-  return {
-    detail: item.detail ?? item.labelDetails?.description,
-    documentation: markdown(item.documentation),
-    additionalTextEdits: item.additionalTextEdits?.map(edit => ({ range: range(edit.range), text: edit.newText })),
-  };
+function edits(item) {
+  return item.additionalTextEdits.map(edit => ({ range: range(edit.range), text: edit.newText }));
 }
 
 const completions = {
@@ -127,10 +123,10 @@ const completions = {
   async provideCompletionItems(model, position, context, token) {
     if (context.triggerCharacter === ':' &&
         !model.getLineContent(position.lineNumber).slice(0, position.column - 1).endsWith('::')) return;
-    const version = model.getVersionId();
+    const code = model.getValue();
     const word = model.getWordUntilPosition(position);
     const fallback = new Range(position.lineNumber, word.startColumn, position.lineNumber, position.column);
-    const result = await query('completion', model, position, token);
+    const result = await query('completion', model, position, token, { code });
     if (!result) return;
     const suggestions = result.items.map(item => {
       const insertText = item.textEdit?.newText ?? item.insertText ?? item.label;
@@ -141,18 +137,24 @@ const completions = {
         range: item.textEdit ? range(item.textEdit.range) : fallback,
         insertText, insertTextRules: item.insertTextFormat === 2 ? languages.CompletionItemInsertTextRule.InsertAsSnippet : 0,
         command: insertText.includes('($0)') ? { id: 'editor.action.triggerParameterHints', title: 'Show parameters' } : undefined,
-        resolve: item.data && { model, position, version, key: item.data },
-        ...details(item),
+        detail: item.detail ?? item.labelDetails?.description,
+        documentation: markdown(item.documentation),
+        // Even an empty array tells Monaco all edits are ready to apply.
+        additionalTextEdits: item.data ? undefined : edits(item),
+        resolve: item.data && { model, position, code, completion: item.data, extra: edits(item) },
       };
     });
     return { suggestions, incomplete: result.isIncomplete };
   },
   async resolveCompletionItem(item, token) {
-    if (!item.resolve) return item;
-    const { model, position, version, key } = item.resolve;
-    if (model.isDisposed() || model.getVersionId() !== version) return item;
-    const result = await query('resolve', model, position, token, key);
-    if (result) item.additionalTextEdits.push(...details(result).additionalTextEdits);
+    if (!item.resolve || token?.isCancellationRequested) return item;
+    const { model, position, extra } = item.resolve;
+    if (model.isDisposed()) return item;
+    // The widget cancels its token when it closes, even when the accept
+    // command is still waiting for the same import. Use the original source.
+    item.resolve.pending ??= query('resolve', model, position, undefined, item.resolve);
+    const result = await item.resolve.pending;
+    if (result && model.isAttachedToEditor()) item.additionalTextEdits = [...extra, ...edits(result)];
     return item;
   },
 };

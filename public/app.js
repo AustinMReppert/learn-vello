@@ -30,6 +30,8 @@ const output = $('#output');
 const stats = $('#stats');
 const status = $('#status');
 const log = $('#console');
+const examples = new Map();
+const recentBuilds = new Map();
 let original = '';
 let lastSuccess;
 let pendingPreview;
@@ -74,14 +76,15 @@ function buildScene(code, stale) {
 }
 
 // Keep one build running and queue only the latest edit after typing pauses.
-editor.onDidChangeModelContent(() => {
+editor.onDidChangeModelContent(event => {
   if (!autoCompile) return;
   clearTimeout(timer);
   queued = false;
   discardPreview();
   $('#reload').disabled = true;
   setStatus('busy', 'Edited');
-  timer = setTimeout(compile, 300);
+  const cachedUndo = (event.isUndoing || event.isRedoing) && recentBuilds.has(editor.getValue());
+  timer = setTimeout(compile, cachedUndo ? 0 : 300);
 });
 
 function showConsole(open) {
@@ -150,6 +153,14 @@ window.addEventListener('message', event => {
   } else if (event.data?.running && pendingPreview) {
     clearTimeout(pendingPreview.timeout);
     lastSuccess = pendingPreview.build;
+    // Reuse exact matches for undo, reset and switching examples. Only keep
+    // successfully rendered builds in this tab, never live WebGL contexts.
+    const { source, result } = lastSuccess;
+    if (result.code.wasm.buffer.byteLength <= 4 * 1024 * 1024 && source.length <= 65536) {
+      recentBuilds.delete(source);
+      recentBuilds.set(source, result);
+      if (recentBuilds.size > 4) recentBuilds.delete(recentBuilds.keys().next().value);
+    }
     pendingPreview = undefined;
     if (output.firstChild !== frame) output.firstChild.remove();
     frame.removeAttribute('style');
@@ -183,14 +194,14 @@ async function compile() {
   setStatus('busy', 'Compiling');
   try {
     const code = model.getValue();
-    const reused = lastSuccess?.source === code;
+    const cached = lastSuccess?.source === code ? lastSuccess.result : recentBuilds.get(code);
     if (!previewHTML) {
       const response = await fetch('/preview.html');
       if (!response.ok) throw new Error('Could not load the preview.');
       previewHTML = await response.text();
       if (stale()) return;
     }
-    const result = reused ? lastSuccess.result : await buildScene(code, stale);
+    const result = cached ?? await buildScene(code, stale);
     if (stale()) return;
     showDiagnostics(model, version, result.stderr);
     const details = result.stderr.trim();
@@ -200,7 +211,7 @@ async function compile() {
       return;
     }
     log.textContent = versionInfo + details;
-    const duration = (reused ? 'Reused in ' : 'Compiled in ') + ((performance.now() - start) / 1000).toFixed(2) + 's';
+    const duration = cached ? 'Reused build' : 'Compiled in ' + ((performance.now() - start) / 1000).toFixed(2) + 's';
     preview({ source: code, result, duration });
   } catch (error) {
     if (!stale()) fail('Compiler unavailable', error.message);
@@ -234,13 +245,14 @@ async function loadExample() {
   output.replaceChildren();
   lastSuccess = undefined;
   try {
-    let source;
+    let source = examples.get(name);
     if (name === 'shared') {
       source = await readScene(sharedHash);
-    } else {
+    } else if (source === undefined) {
       const response = await fetch('/examples/' + name + '.rs');
       if (!response.ok) throw new Error('Could not open the example.');
       source = await response.text();
+      examples.set(name, source);
     }
     if (id !== loadId) return;
     original = source.replaceAll('\r\n', '\n');
