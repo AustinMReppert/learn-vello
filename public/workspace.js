@@ -26,6 +26,7 @@ workspace.innerHTML = `
   <section class="panel editor" id="editor-panel" aria-label="Rust editor">
     <div class="panel-bar">
       <h2><svg viewBox="0 0 24 24" class="code-icon"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>scene.rs</h2>
+      ${document.querySelector('#example') ? '<span id="draft-status" class="backend" role="status"></span>' : ''}
       <button class="icon" id="copy" title="Copy code" aria-label="Copy code">
         <svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
       </button>

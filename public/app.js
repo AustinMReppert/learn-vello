@@ -20,6 +20,7 @@ const { editor, openExample, setEditorTheme, showDiagnostics } = await import('.
 
 const $ = selector => document.querySelector(selector);
 const example = $('#example');
+const draftStatus = $('#draft-status');
 const docExample = $('#doc-example');
 const liveExample = $('.workspace').dataset.example;
 const exampleName = () => docExample?.value || liveExample || example.value;
@@ -33,6 +34,7 @@ const log = $('#console');
 const examples = new Map();
 const recentBuilds = new Map();
 let original = '';
+let draftKey;
 let lastSuccess;
 let pendingPreview;
 let autoCompile = false;
@@ -44,6 +46,26 @@ let loadedHash = '';
 let loadId = 0;
 let compiler;
 let previewHTML;
+
+// Keep drafts on this browser across deployments. Storage can be blocked or full.
+function readLocal(key) {
+  try { return localStorage.getItem('playground:' + key); } catch { return null; }
+}
+
+function writeLocal(key, value) {
+  try {
+    if (value === null) localStorage.removeItem('playground:' + key);
+    else localStorage.setItem('playground:' + key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function showDraftStatus(code, saved) {
+  const message = !saved ? 'Not saved' : code === original ? '' : 'Saved locally';
+  if (draftStatus.textContent !== message) draftStatus.textContent = message;
+}
 
 // Keep rustc and the static libraries in memory across edits and scene switches.
 function buildScene(code, stale) {
@@ -77,6 +99,11 @@ function buildScene(code, stale) {
 
 // Keep one build running and queue only the latest edit after typing pauses.
 editor.onDidChangeModelContent(event => {
+  // Save even a blank file, a failed build, or an edit made before Run.
+  if (draftKey) {
+    const code = editor.getValue();
+    showDraftStatus(code, writeLocal(draftKey, code === original ? null : code));
+  }
   if (!autoCompile) return;
   clearTimeout(timer);
   queued = false;
@@ -227,6 +254,8 @@ async function compile() {
 
 async function loadExample() {
   const id = ++loadId;
+  draftKey = undefined;
+  if (draftStatus) draftStatus.textContent = '';
   autoCompile = false;
   discardPreview();
   clearTimeout(timer);
@@ -256,7 +285,16 @@ async function loadExample() {
     }
     if (id !== loadId) return;
     original = source.replaceAll('\r\n', '\n');
-    openExample(name, original, name === 'shared' && loadedHash !== sharedHash);
+    // Shared URLs get their own drafts and still require an explicit Run.
+    const key = example ? 'draft:' + (name === 'shared' ? sharedHash : name) : null;
+    const initial = (key && readLocal(key)) ?? original;
+    openExample(name, initial, name === 'shared' && loadedHash !== sharedHash);
+    draftKey = key;
+    if (draftKey) {
+      // An existing Monaco model can contain newer edits than local storage.
+      const code = editor.getValue();
+      showDraftStatus(code, code === initial);
+    }
     if ($('.steps')) connectSteps();
     for (const action of sourceActions) action.disabled = false;
     if (name === 'shared') {
@@ -298,13 +336,15 @@ function connectSteps() {
 docExample?.addEventListener('change', loadExample);
 if (example) {
   enableSharing(editor);
+  const saved = readLocal('example');
+  let selected = [...example.options].find(option => option.value === saved)?.value ?? 'orbit';
   const fromLink = () => {
     if (location.hash.startsWith('#code=')) {
       sharedHash = location.hash;
       if (!example.querySelector('[value="shared"]')) example.add(new Option('Shared', 'shared'));
       example.value = 'shared';
-    } else if (example.value === 'shared') {
-      example.value = 'orbit';
+    } else {
+      example.value = selected;
     }
   };
   fromLink();
@@ -314,6 +354,10 @@ if (example) {
     loadExample();
   });
   example.addEventListener('change', () => {
+    if (example.value !== 'shared') {
+      selected = example.value;
+      writeLocal('example', selected);
+    }
     if (sharedHash) {
       const hash = example.value === 'shared' ? sharedHash : '';
       history.replaceState(null, '', location.pathname + location.search + hash);

@@ -63,6 +63,12 @@ async function edit(code) {
   }, code);
 }
 
+async function readCode() {
+  await page.locator('#source .view-line').first().waitFor();
+  await page.locator('#reset:enabled').waitFor();
+  return page.evaluate(async () => (await import('/vendor/monaco.js')).editor.getEditors()[0].getValue());
+}
+
 async function run(label, code) {
   await edit(code);
   await page.locator('#run').click();
@@ -215,6 +221,24 @@ try {
     editor.trigger('keyboard', 'editor.action.showHover', {});
   });
   await page.locator('.monaco-hover:visible').filter({ hasText: 'Fill a shape.' }).first().waitFor();
+  await setOffline(false);
+
+  // The last playground edit was made during a build. Neither the shared
+  // scene nor the docs editor should have replaced it.
+  await page.goto(origin);
+  assert.equal(await readCode(), bars + '\n// pending build');
+  await page.selectOption('#example', 'circle');
+  const circle = await readCode();
+  await edit('');
+  await page.reload();
+  assert.equal(await readCode(), '');
+  assert.equal(await page.locator('#example').inputValue(), 'circle');
+  await page.locator('#reset').click();
+  await page.reload();
+  assert.equal(await readCode(), circle);
+  await page.selectOption('#example', 'orbit');
+  assert.equal(await readCode(), bars + '\n// pending build');
+  console.log('Playground drafts, selection and per-example Reset survive reload');
   assert.deepEqual(failures, []);
   console.log('Passed browser compilation checks with local GET requests only.');
 } finally {

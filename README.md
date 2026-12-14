@@ -4,7 +4,9 @@
 
 This playground is not an official Linebender project.
 
-Edit a Rust function in [Monaco](https://github.com/microsoft/monaco-editor) and see it draw on a WebGL2 canvas. Rust compilation, linking, binding generation and IntelliSense run in browser workers. The [web server](ui/src/main.rs) serves static files. Your edits stay in the tab.
+Edit a Rust function in [Monaco](https://github.com/microsoft/monaco-editor) and see it draw on a WebGL2 canvas. Rust compilation, linking, binding generation and IntelliSense run in browser workers. The [web server](ui/src/main.rs) serves static files.
+
+The playground saves your edits in this browser, separately for each example and shared link. **Reset** clears the current draft and restores the original code. Clearing site data removes all drafts. Edits in the docs last only for the current page.
 
 ## Start the site
 
