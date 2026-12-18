@@ -179,23 +179,25 @@ try {
   }
 
   // Switch while compiling. The browser must retain its offline toolchain.
-  await edit(bars + '\n// pending build');
+  const pending = changed + '\n// pending build';
+  await edit(pending);
   await page.waitForFunction(() => document.querySelector('#run').disabled);
-  // A shared scene, including any edits to it, requires one explicit Run.
   await page.evaluate(link => { location.hash = new URL(link).hash; }, shared);
-  await page.locator('#status[data-state="idle"]').waitFor();
-  await edit(changed);
-  await page.waitForTimeout(500); // Longer than the edit debounce.
-  assert.equal(await page.locator('#status').getAttribute('data-state'), 'idle');
-  assert.equal(await page.locator('#output iframe').count(), 0);
-  await page.locator('#run').click();
-  await finished('Shared scene after Run');
-  await checkBars(red + 128);
-  await edit(bars);
-  await finished('Shared scene automatic build');
+  await finished('Shared link opened during a build');
   await checkBars(red);
+  await edit(changed);
+  await finished('Shared scene automatic build after editing');
+  await checkBars(red + 128);
 
   await setOffline(false);
+  // A fresh document must also run the shared link, including its local draft.
+  await page.reload();
+  await finished('Shared link reopened with a draft');
+  await checkBars(red + 128);
+  await page.locator('#reset').click();
+  await finished('Shared scene reset');
+  await checkBars(red);
+
   await page.goto(origin + '/docs/scene/fill.html');
   await finished('Docs');
   const split = page.locator('.splitter');
@@ -226,7 +228,7 @@ try {
   // The last playground edit was made during a build. Neither the shared
   // scene nor the docs editor should have replaced it.
   await page.goto(origin);
-  assert.equal(await readCode(), bars + '\n// pending build');
+  assert.equal(await readCode(), pending);
   await page.selectOption('#example', 'circle');
   const circle = await readCode();
   await edit('');
@@ -237,7 +239,7 @@ try {
   await page.reload();
   assert.equal(await readCode(), circle);
   await page.selectOption('#example', 'orbit');
-  assert.equal(await readCode(), bars + '\n// pending build');
+  assert.equal(await readCode(), pending);
   console.log('Playground drafts, selection and per-example Reset survive reload');
   assert.deepEqual(failures, []);
   console.log('Passed browser compilation checks with local GET requests only.');

@@ -147,7 +147,7 @@ h2 svg { color: var(--muted); }
 #output iframe { border: 0; width: 100%; height: 100%; display: block; }
 #loading { background: var(--paper); color: var(--muted); font-size: 13px; place-content: center; text-align: center; padding: 1em; }
 #loading:not([hidden]) { display: grid; }
-#loading:not(.failed, .ready)::before { content: ""; height: 24px; width: 24px; border: 3px solid #ded8ff; border-top-color: var(--accent); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
+#loading:not(.failed)::before { content: ""; height: 24px; width: 24px; border: 3px solid #ded8ff; border-top-color: var(--accent); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #console-toggle { border-radius: 0; font-size: 13px; font-weight: 500; height: 39px; }
 #console-toggle svg { width: 16px; height: 16px; }

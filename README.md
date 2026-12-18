@@ -57,7 +57,9 @@ CPU time covers building the scene and submitting it to WebGL2. GPU execution ov
 
 ## Sharing a scene
 
-In the playground, select **Share** and then **Copy link**. The URL contains a compressed snapshot of the current Rust source, including edits you haven't run. Anyone with the link can read it. Shared code waits for the recipient to review it and press **Run** once before automatic builds begin. Review shared code carefully. An infinite loop in a scene can freeze the preview or tab. For scenes larger than 64 KiB, use **Download**.
+In the playground, select **Share** and then **Copy link**. The URL contains a compressed snapshot of the current Rust source, including edits you haven't run. Anyone with the link can read it. For scenes larger than 64 KiB, use **Download**.
+
+Opening a shared link automatically compiles and runs the scene in your browser. If you have a saved draft for that link, it runs instead. **Reset** restores and runs the original snapshot. Only open links you trust. An infinite loop in a scene can freeze the preview or tab.
 
 ## Tracking Vello
 

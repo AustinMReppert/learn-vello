@@ -37,7 +37,6 @@ let original = '';
 let draftKey;
 let lastSuccess;
 let pendingPreview;
-let autoCompile = false;
 let compiling = false;
 let timer;
 let queued = false;
@@ -99,12 +98,11 @@ function buildScene(code, stale) {
 
 // Keep one build running and queue only the latest edit after typing pauses.
 editor.onDidChangeModelContent(event => {
-  // Save even a blank file, a failed build, or an edit made before Run.
+  // Save even a blank file or a draft that fails to compile.
   if (draftKey) {
     const code = editor.getValue();
     showDraftStatus(code, writeLocal(draftKey, code === original ? null : code));
   }
-  if (!autoCompile) return;
   clearTimeout(timer);
   queued = false;
   discardPreview();
@@ -214,7 +212,7 @@ async function compile() {
   const start = performance.now();
   run.disabled = $('#reload').disabled = true;
   loading.hidden = Boolean(output.firstChild);
-  loading.classList.remove('failed', 'ready');
+  loading.classList.remove('failed');
   loading.textContent = 'Compiling…';
   log.textContent = 'Compiling the Vello GPU scene to WebAssembly…';
   showConsole(false);
@@ -256,14 +254,13 @@ async function loadExample() {
   const id = ++loadId;
   draftKey = undefined;
   if (draftStatus) draftStatus.textContent = '';
-  autoCompile = false;
   discardPreview();
   clearTimeout(timer);
   timer = null;
   queued = false;
   const name = exampleName();
   loading.hidden = false;
-  loading.classList.remove('failed', 'ready');
+  loading.classList.remove('failed');
   loading.textContent = 'Loading example…';
   setStatus('busy', 'Loading');
   showConsole(false);
@@ -285,10 +282,11 @@ async function loadExample() {
     }
     if (id !== loadId) return;
     original = source.replaceAll('\r\n', '\n');
-    // Shared URLs get their own drafts and still require an explicit Run.
+    // Each shared URL gets its own draft.
     const key = example ? 'draft:' + (name === 'shared' ? sharedHash : name) : null;
     const initial = (key && readLocal(key)) ?? original;
     openExample(name, initial, name === 'shared' && loadedHash !== sharedHash);
+    if (name === 'shared') loadedHash = sharedHash;
     draftKey = key;
     if (draftKey) {
       // An existing Monaco model can contain newer edits than local storage.
@@ -297,16 +295,6 @@ async function loadExample() {
     }
     if ($('.steps')) connectSteps();
     for (const action of sourceActions) action.disabled = false;
-    if (name === 'shared') {
-      loadedHash = sharedHash;
-      run.disabled = false;
-      setStatus('idle', 'Ready');
-      loading.classList.add('ready');
-      loading.textContent = 'Review the shared code, then press Run to render it.';
-      log.textContent = 'Shared scene loaded. Press Run to compile.';
-      return;
-    }
-    autoCompile = true;
     compile();
   } catch (error) {
     if (id === loadId) fail(name === 'shared' ? 'Cannot open shared scene' : 'Cannot load example', error.message);
@@ -370,11 +358,9 @@ $('#reset').onclick = () => {
   editor.setPosition({ lineNumber: 1, column: 1 });
   editor.setScrollPosition({ scrollTop: 0, scrollLeft: 0 });
   $('.steps button')?.click();
-  if (exampleName() === 'shared') loadExample();
-  else compile();
+  compile();
 };
 run.onclick = () => {
-  autoCompile = true;
   compile();
   if (matchMedia('(max-width: 850px)').matches) $('.preview').scrollIntoView({ block: 'start' });
 };
